@@ -3155,21 +3155,37 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         return url;
     }
 
-    /** Lazily creates the caption overlay inside the video frame. */
+    /** Lazily creates the caption overlay inside the video frame.
+     *  YouTube-style: a near-opaque black box hugging the text (not a
+     *  full-width band, no rounded corners), white centered text on top,
+     *  bottom-centered with a small margin. Same treatment ExoPlayer's
+     *  CaptionStyleCompat and NewPipe settle on. */
     private void ensureSubtitleView() {
         if (subtitleView != null) return;
         subtitleView = new TextView(context);
         subtitleView.setTextColor(Color.WHITE);
         subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         subtitleView.setGravity(android.view.Gravity.CENTER);
-        subtitleView.setShadowLayer(2f, 1f, 1f, Color.BLACK);
-        subtitleView.setBackgroundColor(0x66000000);
-        subtitleView.setPadding(8, 4, 8, 4);
+        // ~75% black, like YouTube's caption background; square corners.
+        android.graphics.drawable.GradientDrawable box =
+                new android.graphics.drawable.GradientDrawable();
+        box.setColor(0xC0000000);
+        box.setCornerRadius(0f);
+        subtitleView.setBackgroundDrawable(box);
+        int pad = (int) (8 * densityScale());
+        subtitleView.setPadding(pad, pad / 2, pad, pad / 2);
+        // Keep the box from hugging the screen edge on long lines (YouTube caps caption width too).
+        subtitleView.setMaxWidth(getResources().getDisplayMetrics().widthPixels - 2 * pad);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.FILL_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.Gravity.BOTTOM);
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+        lp.bottomMargin = pad;
         subtitleView.setLayoutParams(lp);
         videoFrame.addView(subtitleView);
+    }
+
+    private float densityScale() {
+        return getResources().getDisplayMetrics().density;
     }
 
     private void startSubtitleTicker() {

@@ -1,3 +1,15 @@
+notPipe+ 0.4.4
+
+What's new:
+
+    Subtitles render YouTube-style: a near-opaque black box under the text
+    (not a full-width band, square corners), white centered text,
+    bottom-centered over the video
+    The subtitles menu button now uses a speech-bubble icon instead of the
+    incoherent pencil, tone-matched to the grey of the other menu icons
+    Subtitle tracks served as TTML by some Piped proxies now parse too, so
+    captions show up on those instances
+
 notPipe+ 0.4.2.1
 
 What's new:

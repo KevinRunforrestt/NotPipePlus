@@ -46,13 +46,19 @@ public class VttSubtitles {
         return null;
     }
 
-    /** Parses WebVTT text. */
+    /** Parses WebVTT text (also accepts TTML bodies, which some Piped proxies
+     *  return even when fmt=vtt is requested). */
     public static VttSubtitles parse(String vtt) {
         if (vtt == null) return new VttSubtitles(new long[0], new long[0], new String[0]);
         // Strip BOM and normalize line endings once.
         String s = vtt;
         if (s.length() > 0 && s.charAt(0) == '\uFEFF') s = s.substring(1);
         s = s.replace('\r', '\n');
+
+        // TTML bodies: cues are <p begin="..." end="...">text</p> (or dur="...").
+        if (s.indexOf("<tt") != -1 && s.indexOf("<p ") != -1) {
+            return parseTtml(s);
+        }
 
         List<long[]> times = new ArrayList<long[]>();
         List<String> texts = new ArrayList<String>();
@@ -119,9 +125,76 @@ public class VttSubtitles {
         return new VttSubtitles(startsArr, endsArr, textsArr);
     }
 
-    /** Extracts HH:MM:SS.mmm from a matcher starting at the given group. */
-    private static long time(Matcher m, int g) {
+    /** Minimal TTML cue extraction: <p begin=".." end="..">text</p> (dur= supported too). */
+    private static final Pattern TTML_P = Pattern.compile(
+            "<p\\s+([^>]*?)>(.*?)</p>", Pattern.DOTALL);
+    private static final Pattern TTML_BEGIN = Pattern.compile("begin=\"([^\"]+)\"");
+    private static final Pattern TTML_END = Pattern.compile("end=\"([^\"]+)\"");
+    private static final Pattern TTML_DUR = Pattern.compile("dur=\"([^\"]+)\"");
+    private static final Pattern TTML_BREAK = Pattern.compile("<br\\s*/?>");
+
+    private static VttSubtitles parseTtml(String s) {
+        List<long[]> times = new ArrayList<long[]>();
+        List<String> texts = new ArrayList<String>();
+        Matcher p = TTML_P.matcher(s);
+        while (p.find()) {
+            String attrs = p.group(1);
+            String body = p.group(2);
+            long start = parseTtmlTime(TTML_BEGIN, attrs);
+            long end = parseTtmlTime(TTML_END, attrs);
+            if (end <= start) {
+                long dur = parseTtmlTime(TTML_DUR, attrs);
+                if (dur > 0) end = start + dur;
+            }
+            // Inner markup: line breaks become newlines, tags stripped, entities decoded.
+            String t = body.replaceAll("&amp;", "&");
+            t = TTML_BREAK.matcher(t).replaceAll("\n");
+            t = cleanLine(t).trim();
+            if (t.length() > 0 && end > start) {
+                times.add(new long[]{start, end});
+                texts.add(t);
+            }
+        }
+        long[] startsArr = new long[times.size()];
+        long[] endsArr = new long[times.size()];
+        String[] textsArr = new String[times.size()];
+        for (int k = 0; k < times.size(); k++) {
+            startsArr[k] = times.get(k)[0];
+            endsArr[k] = times.get(k)[1];
+            textsArr[k] = texts.get(k);
+        }
+        return new VttSubtitles(startsArr, endsArr, textsArr);
+    }
+
+    /** "00:00:01.200" or "1.2s" or "500ms" → milliseconds; -1 when absent. */
+    private static long parseTtmlTime(Pattern p, String attrs) {
+        Matcher m = p.matcher(attrs);
+        if (!m.find()) return -1;
+        String v = m.group(1);
         try {
+            if (v.endsWith("ms")) {
+                return Long.parseLong(v.substring(0, v.length() - 2));
+            }
+            if (v.endsWith("s")) {
+                v = v.substring(0, v.length() - 1);
+                if (v.indexOf(':') == -1) return (long) (Double.parseDouble(v) * 1000);
+            }
+            String[] parts = v.split("[:.]");
+            if (parts.length == 4) {
+                long h = Long.parseLong(parts[0]);
+                long min = Long.parseLong(parts[1]);
+                long sec = Long.parseLong(parts[2]);
+                long ms = Long.parseLong(parts[3]);
+                return ((h * 60 + min) * 60 + sec) * 1000 + ms;
+            }
+            return -1;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** Extracts HH:MM:SS.mmm from a matcher starting at the given group. */
+    private static long time(Matcher m, int g) {        try {
             long h = Long.parseLong(m.group(g));
             long min = Long.parseLong(m.group(g + 1));
             long sec = Long.parseLong(m.group(g + 2));

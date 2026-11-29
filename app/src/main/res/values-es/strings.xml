@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thousands_suffix"> mil</string>
+    <string name="millions_suffix"> M</string>
+    <string name="billions_suffix"> mil M</string>
+    <string name="decimal_separator">,</string>
+    <string name="percent">%1$d%%</string>
+    <string name="just_now">Ahora mismo</string>
+    <plurals name="seconds_ago">
+        <item quantity="one">Hace %d segundo</item>
+        <item quantity="other">Hace %d segundos</item>
+    </plurals>
+    <plurals name="minutes_ago">
+        <item quantity="one">Hace %d minuto</item>
+        <item quantity="other">Hace %d minutos</item>
+    </plurals>
+    <plurals name="hours_ago">
+        <item quantity="one">Hace %d hora</item>
+        <item quantity="other">Hace %d horas</item>
+    </plurals>
+    <plurals name="days_ago">
+        <item quantity="one">Hace %d día</item>
+        <item quantity="other">Hace %d días</item>
+    </plurals>
+    <plurals name="weeks_ago">
+        <item quantity="one">Hace %d semana</item>
+        <item quantity="other">Hace %d semanas</item>
+    </plurals>
+    <plurals name="months_ago">
+        <item quantity="one">Hace %d mes</item>
+        <item quantity="other">Hace %d meses</item>
+    </plurals>
+    <plurals name="years_ago">
+        <item quantity="one">Hace %d año</item>
+        <item quantity="other">Hace %d años</item>
+    </plurals>
+    <string name="no_popular">Prueba a buscar para empezar</string>
+    <string name="no_popular_">No se encontraron vídeos populares.</string>
+    <string name="related">Relacionados</string>
+    <string name="comments">Comentarios</string>
+    <string name="like">Me gusta</string>
+    <string name="share">Compartir</string>
+    <string name="views">%s reproducciones</string>
+    <string name="playback_via">Reproducción mediante %s &gt;</string>
+    <string name="settings">Ajustes</string>
+    <string name="about">Acerca de</string>
+    <string name="instances">Instancias</string>
+    <string name="show_instance_list">Mostrar lista de instancias</string>
+    <string name="playback">Reproducción</string>
+    <string name="video_quality">Calidad de vídeo</string>
+    <string name="update_instances_url">Actualizar instancias desde URL</string>
+    <string name="update_freq">Frecuencia de actualización</string>
+    <string-array name="update_freq_">
+        <item>Al abrir la aplicación</item>
+        <item>Cada día</item>
+        <item>Cada 2 días</item>
+        <item>Cada 3 días</item>
+    </string-array>
+    <string name="update">Actualizar</string>
+    <string name="quality_recommend">Para una reproducción fluida se recomienda 360p.</string>
+    <string name="video_player">Reproductor de vídeo</string>
+    <string-array name="video_player_">
+        <item>Interno</item>
+        <item>Externo</item>
+    </string-array>
+    <string name="video_player_desc">El <b>reproductor interno</b> reproduce los vídeos dentro de la aplicación usando el reproductor del sistema. El <b>reproductor externo</b> abre el vídeo en otra aplicación, dejándote elegir tu reproductor preferido (p. ej., MX Player). <i>Si los vídeos no se reproducen, instala MX Player y cambia al reproductor externo. Si MX Player no está disponible o los vídeos van a tirones, prueba la <b>conversión</b> de abajo.</i></string>
+    <string name="stream_playback">Reproducción en transmisión</string>
+    <string name="stream_playback_desc">Si se desactiva, los vídeos se descargarán al almacenamiento antes de reproducirse, lo que a veces mejora la estabilidad. Se usa la tarjeta SD si está disponible; si no, el vídeo se guarda en la memoria interna.</string>
+    <string name="incorrect_url">Introduce una URL correcta</string>
+    <string name="url">Introducir URL</string>
+    <string name="updating_instances">Actualizando instancias</string>
+    <string name="conversion">Conversión</string>
+    <string name="conversion_">La conversión puede ayudar si tu dispositivo no admite H.264 y MX Player va lento o no está disponible. La conversión solo está disponible con instancias yt2009 y YtAPILegacy. <b>No la actives si los vídeos se reproducen con normalidad.</b></string>
+    <string name="convert_videos">Convertir vídeos</string>
+    <string name="video_codec">Códec de vídeo</string>
+    <string name="setting_footer">notPipe+ — cliente de YouTube para Android antiguo\n▶ github.com/KevinRunforrestt/NotPipePlus (fork)\n▶ github.com/gohoski/notPipe (original)</string>
+    <string name="loading">Cargando</string>
+    <string name="about_">notPipe+ — un fork de notPipe con funciones extra.\nFork de Kevin_Runforrestt · aplicación original de gohoski\n▶ github.com/gohoski/notPipe\n▶ t.me/AppDataApps\n\nBajo licencia WTFPL. Consulta www.wtfpl.net para más detalles.\nLa biblioteca NNJSON usada en este proyecto está bajo la licencia MIT, cuyo texto se incluye a continuación.</string>
+    <string name="dead_instance">Instancia %s caída, cambiando</string>
+    <string name="select_ins">Seleccionar instancia</string>
+    <string name="desc">Descripción</string>
+    <string name="loading_">(cargando)</string>
+    <string name="conv_long">La conversión puede tardar un momento. Espera, por favor.</string>
+    <string name="cache">caché</string>
+    <string name="clear_video_cache">Borrar caché de vídeos</string>
+    <string name="auto_clear_cache">Borrar automáticamente la caché antigua</string>
+    <string name="auto_clear_cache_desc">Los vídeos con más de un día se eliminan al abrir la aplicación. Nunca se ejecuta mientras se reproduce un vídeo.</string>
+    <string name="clear_cache_confirm">¿Borrar todos los vídeos en caché (%s)?</string>
+    <string name="clear_cache_empty">No hay vídeos en caché</string>
+    <string name="clear_cache_done">Liberados %s</string>
+    <string name="storage_unavailable">No se pudo acceder al almacenamiento para guardar el vídeo</string>
+    <string name="storage_space">No hay espacio libre suficiente para guardar el vídeo</string>
+    <string name="sd_card">Para continuar, inserta una tarjeta SD</string>
+    <string name="ins_upd">Instancias actualizadas correctamente</string>
+    <string name="subscribers">%s suscriptores</string>
+    <string name="full_screen">Pantalla completa</string>
+    <string name="channel">Canal</string>
+    <string name="no_quality">La calidad seleccionada no está disponible, probando con 360p</string>
+    <string name="content_unavailable">Este contenido no está disponible</string>
+    <string name="metadata_fail">Error al cargar los detalles del vídeo; inténtalo de nuevo</string>
+    <string name="no_internet">Sin conexión a internet</string>
+    <string name="async_uri">Inicialización asíncrona del reproductor</string>
+    <string name="async_uri_">Puede resolver cuelgues en algunos dispositivos con Android 4.0–4.3. Actívalo si la aplicación se congela unos segundos antes de iniciar la reproducción.</string>
+    <string name="sd_card_space">No hay espacio libre suficiente en la tarjeta SD</string>
+    <string name="unsupported_format">Tu dispositivo no admite este formato. Prueba a cambiar la calidad o el reproductor.</string>
+    <string name="confirm_exit">Pulsa Atrás otra vez para salir</string>
+    <string name="no_videos">No se encontraron vídeos</string>
+    <string name="no_comments">No se encontraron comentarios</string>
+    <string name="no_related">No se encontraron vídeos relacionados</string>
+    <string name="experimental_1080">1080p es experimental; usa 720p para mayor estabilidad</string>
+    <string name="long_360">El vídeo dura más de una hora, cambiando a 360p</string>
+    <string name="videos">Vídeos</string>
+    <string name="hq_long">Procesar %sp puede tardar un momento. Espera, por favor.</string>
+    <string name="select_quality">Seleccionar calidad de vídeo</string>
+    <string name="general">General</string>
+    <string name="force_landscape">Forzar horizontal a pantalla completa</string>
+    <string name="popular">Populares</string>
+    <string name="download_speed">%d KB/s</string>
+    <string name="download_progress_percent">%1$d%% (%2$d KB/s)</string>
+    <string name="download_progress_mb">%1$.1f MB (%2$d KB/s)</string>
+    <string name="popular_tab">Populares</string>
+    <string name="subs_tab">Suscripciones</string>
+    <string name="subscriptions">Suscripciones</string>
+    <string name="no_subs">Sin canales suscritos</string>
+    <string name="no_subs_">Importa tus suscripciones de Google Takeout (subscriptions.csv) o de una exportación de NewPipe, o suscríbete a canales desde cualquier página de canal.</string>
+    <string name="no_subs_channels">Sin canales suscritos.\nImporta desde el menú o suscríbete desde una página de canal.</string>
+    <string name="manage_subscriptions">Gestionar suscripciones</string>
+    <string name="subs_hint">Toca un canal para abrirlo. Mantén pulsado para cancelar la suscripción.</string>
+    <string name="import_subscriptions">Importar suscripciones</string>
+    <string name="export_subscriptions">Exportar suscripciones</string>
+    <string name="import_error">Fallo al importar: no se pudo leer el archivo</string>
+    <string name="import_no_channels">No se encontraron canales en este archivo.\n\nSoportados: CSV de Google Takeout, CSV/JSON de NewPipe, exportación de notPipe+ — o cualquier archivo de texto con IDs de canal.</string>
+    <string name="imported_subs_detail">%1$d canales nuevos importados (%2$d duplicados omitidos)</string>
+    <string name="exported_subscriptions">Suscripciones exportadas a %s</string>
+    <string name="unsubscribe_q">¿Cancelar la suscripción a %s?</string>
+    <string name="subscribed_toast">Suscrito a %s</string>
+    <string name="unsubscribed_toast">Suscripción a %s cancelada</string>
+    <string name="subscribe">Suscribirse</string>
+    <string name="subscribed_button">Suscrito</string>
+    <string name="unsubscribe">Cancelar suscripción</string>
+    <string name="playlists">Listas</string>
+    <string name="new_playlist">Nueva lista</string>
+    <string name="playlist_name">Nombre de la lista</string>
+    <string name="no_playlists">Aún no hay listas.\nCrea una desde cualquier página de vídeo.</string>
+    <string name="delete_playlist_q">¿Borrar la lista %s?</string>
+    <string name="videos_count">%d vídeos</string>
+    <string name="no_channel_playlists">Sin listas públicas</string>
+    <string name="channel_playlists_error">No se pudieron cargar las listas del canal.\nToca aquí para reintentar.</string>
+    <string name="feed_error">No se pudo cargar el feed de suscripciones.\nComprueba tu conexión y toca aquí para reintentar.</string>
+    <string name="feed_settings">Feed de suscripciones</string>
+    <string name="feed_update_mode">Actualización del feed</string>
+    <string-array name="feed_update_modes">
+        <item>Al abrir la aplicación</item>
+        <item>Manual (despliega)</item>
+        <item>Actualización automática</item>
+    </string-array>
+    <string name="feed_auto_interval">Actualizar automáticamente cada</string>
+    <string-array name="feed_intervals_">
+        <item>15 minutos</item>
+        <item>30 minutos</item>
+        <item>1 hora</item>
+        <item>3 horas</item>
+        <item>6 horas</item>
+        <item>12 horas</item>
+        <item>1 día</item>
+    </string-array>
+    <string name="feed_update_desc">Elige cuándo se refresca el feed de suscripciones. En modo manual, despliega la lista hacia abajo para buscar nuevos vídeos. El modo por intervalos refresca el feed con la aplicación abierta.</string>
+    <string name="feed_refreshing">Actualizando el feed…</string>
+    <string name="feed_progress">Cargando canales: %1$d / %2$d</string>
+    <string name="feed_pull">Despliega para actualizar</string>
+    <string name="feed_release">Suelta para actualizar</string>
+    <string name="feed_last_update">Feed actualizado: %s</string>
+    <string name="feed_refresh">Actualizar feed</string>
+    <string name="feed_up_to_date">El feed está al día</string>
+    <string name="feed_failed_title">No se pudieron cargar algunos canales:</string>
+    <string name="hide_popular_feed">Ocultar el feed Popular (solo Suscripciones)</string>
+    <string name="subtitles">Subtítulos</string>
+    <string name="subtitles_off">Desactivados</string>
+    <string name="subtitles_loading">Cargando subtítulos…</string>
+    <string name="subtitles_error">No se pudieron cargar los subtítulos. Prueba otra pista o comprueba la conexión.</string>
+    <string name="no_subtitles">No hay subtítulos disponibles</string>
+    <string name="comments_error">No se pudieron cargar los comentarios.\nToca aquí para reintentar.</string>
+    <string name="view_replies">Ver %1$d respuestas</string>
+    <string name="hide_replies">Ocultar respuestas</string>
+    <string name="replies_loading">Cargando respuestas…</string>
+    <string name="pinned_comment">Fijado</string>
+    <string name="no_channel_popular">No se pudieron cargar los vídeos más populares del canal.</string>
+    <string name="instance_exist">La instancia ya existe</string>
+    <string name="hide_shorts">Ocultar Shorts</string>
+    <string name="hide_shorts_length">Ocultar vídeos más cortos que</string>
+    <string name="hide_shorts_recommendations">Ocultar Shorts en recomendaciones</string>
+    <string name="hide_shorts_subscriptions">Ocultar Shorts en suscripciones</string>
+    <string name="share_menu_title">Compartir mediante</string>
+    <string name="copy_link">Copiar enlace</string>
+    <string name="link_copied">Enlace copiado al portapapeles</string>
+    <string name="downloading">Descargando vídeo…</string>
+    <string name="resolving_stream">Obteniendo URL del stream…</string>
+    <string name="download_complete">Descarga completada: %s</string>
+    <string name="download_failed">Fallo en la descarga</string>
+    <string name="download_speed_only">%1$d KB/s</string>
+    <string name="download_folder">Carpeta de descargas</string>
+    <string name="instance">Instancia</string>
+    <string name="auto">Auto</string>
+    <string name="invalid_path">Introduce una ruta de carpeta absoluta válida</string>
+    <string name="download_instance_failed">Fallo al obtener el stream de %s</string>
+    <string name="search_failed">Fallo en la búsqueda: %s</string>
+    <string name="update_failed">Fallo al actualizar: %s</string>
+    <string name="stream_failed_retries">El stream falló tras varios intentos.</string>
+    <string name="stream_timeout_retries">El stream del vídeo caducó tras varios intentos.</string>
+    <string name="wait_for_load">Espera a que cargue el vídeo</string>
+    <string name="all_instances_failed">Todas las instancias fallaron al servir el vídeo.</string>
+    <string name="instance_connect_failed">Fallo al conectar con esta instancia.</string>
+    <string name="fetch_video_url_failed">Fallo al obtener la URL del vídeo</string>
+    <string name="download_failed_retries">La descarga falló tras varios intentos.</string>
+    <string name="download">Descargar</string>
+</resources>
