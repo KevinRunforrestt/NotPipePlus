@@ -4,7 +4,7 @@
 It is a working YouTube client for **Android 1.5 and above** (minSdk 3 — the same original device range as notPipe itself) utilizing multiple backend APIs. Made with ❤ and longevity in mind. Instead of depending on a single instance that might suddenly fail, the app leverages multiple instances concurrently for maximum reliability.
 
 * Original project: **notPipe** by [gohoski](https://github.com/gohoski) — all credit for the original client, the multi-instance architecture and the bundled NNJSON library goes to him.
-* Fork additions: universal subscriptions import/export, self-healing channel avatars, NewPipe-style subscriptions feed, local playlists, WebVTT subtitles, quality selection fixes, comment replies and more (see [Features](#features)).
+* Fork additions: universal subscriptions import/export, self-healing channel avatars, NewPipe-style subscriptions feed, local playlists, WebVTT subtitles, Return YouTube Dislike counts, SponsorBlock auto-skip, audio-only downloads, ±10 s player controls, quality selection fixes, comment replies and more (see [Features](#features)).
 
 
 <img src="img/logo.png" alt="Modern SSL certificates for legacy Android" width="301"/>
@@ -36,6 +36,10 @@ List of supported APIs:
 * Video playback in 360p/480p/720p/1080p with a quality picker
 * Only instances that can actually serve the requested quality are used for 480p+ (no more silently getting 360p after selecting 720p/1080p)
 * Subtitles (WebVTT) rendered as an overlay over the internal player, with multi-URL racing so a dead caption server doesn't break selection
+* SponsorBlock auto-skip using the official API with a Piped fallback, with per-category toggles in Settings
+* Return YouTube Dislike counts on the video screen
+* Audio-only downloads (M4A when possible, otherwise MP3/WebM) from the share menu
+* Built-in Android 2.3 player rewind/fast-forward buttons seek back and forward 10 seconds
 * External player support (e.g., MX Player) for devices with codec problems
 * Video conversion for devices that do not support H.264 to MPEG-4 Visual and H.263 codecs
 * Stream playback or download-to-SD-card before playback
