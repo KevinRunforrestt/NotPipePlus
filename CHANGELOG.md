@@ -1,3 +1,16 @@
+notPipe+ 0.4.5
+
+What's new:
+
+    SponsorBlock auto-skip with per-category toggles in Settings (official API with Piped fallback)
+    Return YouTube Dislike counts on the video screen
+    Audio-only downloads with the best available quality (M4A when possible)
+    Built-in player rewind/fast-forward buttons now seek ±10 seconds
+    Redesigned Settings screen with clearer sections and compact controls
+    1080p quality no longer shows the experimental warning
+    More reliable download redirects and TLS negotiation
+    Spanish and Russian translations for the new features
+
 notPipe+ 0.4.4
 
 What's new:

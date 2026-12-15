@@ -37,6 +37,14 @@ public class Config {
     private int shortLengthSeconds;
     private boolean autoClearCache;
     private long lastCacheClear;
+    private boolean sponsorBlockEnabled;
+    private List<String> sponsorBlockCategories;
+
+    /** Category keys of the SponsorBlock API, in display order. */
+    public static final String[] SPONSOR_CATEGORIES = new String[] {
+            "sponsor", "selfpromo", "interaction", "intro", "outro",
+            "music_offtopic", "preview", "filler"
+    };
 
     Config() {
         invidiousInstances = new ArrayList<String>();
@@ -50,6 +58,17 @@ public class Config {
         // open) and a 1 hour auto interval when the interval mode is used.
         feedRefreshMode = FEED_REFRESH_ON_OPEN;
         feedRefreshIntervalMinutes = 60;
+        sponsorBlockEnabled = true;
+        sponsorBlockCategories = defaultSponsorCategories();
+    }
+
+    /** Fresh copy of every SponsorBlock category key. */
+    public static List<String> defaultSponsorCategories() {
+        List<String> list = new ArrayList<String>();
+        for (int i = 0; i < SPONSOR_CATEGORIES.length; i++) {
+            list.add(SPONSOR_CATEGORIES[i]);
+        }
+        return list;
     }
 
     /** Copy constructor for creating a defensive copy. */
@@ -79,6 +98,10 @@ public class Config {
         shortLengthSeconds = other.shortLengthSeconds;
         autoClearCache = other.autoClearCache;
         lastCacheClear = other.lastCacheClear;
+        sponsorBlockEnabled = other.sponsorBlockEnabled;
+        sponsorBlockCategories = other.sponsorBlockCategories == null
+                ? defaultSponsorCategories()
+                : new ArrayList<String>(other.sponsorBlockCategories);
     }
 
     public List<String> getInvidiousInstances() {
@@ -319,5 +342,23 @@ public class Config {
 
     public void setLastCacheClear(long lastClear) {
         this.lastCacheClear = lastClear;
+    }
+
+    public boolean isSponsorBlockEnabled() {
+        return sponsorBlockEnabled;
+    }
+
+    public void setSponsorBlockEnabled(boolean enabled) {
+        this.sponsorBlockEnabled = enabled;
+    }
+
+    public List<String> getSponsorBlockCategories() {
+        return sponsorBlockCategories;
+    }
+
+    public void setSponsorBlockCategories(List<String> categories) {
+        this.sponsorBlockCategories = categories == null
+                ? defaultSponsorCategories()
+                : new ArrayList<String>(categories);
     }
 }

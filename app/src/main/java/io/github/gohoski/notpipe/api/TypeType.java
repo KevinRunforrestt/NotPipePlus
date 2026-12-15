@@ -25,7 +25,7 @@ import io.github.gohoski.notpipe.http.HttpClient;
 import io.github.gohoski.notpipe.http.HttpRequest;
 
 /** Created by Gleb on 17.08.2026. */
-public class TypeType implements Metadata, VideoStream, ChannelApi {
+public class TypeType implements Metadata, VideoStream, ChannelApi, AudioStream {
     private final String baseUrl;
 
     public TypeType(String baseUrl) {
@@ -118,7 +118,8 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
     public String getVideoUrl(String id, String quality, int timeout) throws IOException {
         HttpRequest req = new HttpRequest.Builder(baseUrl, "/api/streams/youtube/sabr/bootstrap")
                 .addParam("url", "https://www.youtube.com/watch?v=" + id).build();
-        JSONArray videoStreams = JSON.getObject(HttpClient.executeToString(req)).getArray("videoOnlyStreams");
+        JSONArray videoStreams = JSON.getObject(HttpClient.executeToString(req, Math.min(timeout, 60000)))
+                .getArray("videoOnlyStreams");
 
         String selectedItag = null;
         String selectedCodec = null;
@@ -198,8 +199,66 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
                 + "\"thumbnailOnly\":false,"
                 + "\"subtitles\":{\"enabled\":false,\"auto\":false,\"embed\":false,\"languages\":[\"en\"],\"format\":\"srt\"}}}";
 
-        req = new HttpRequest.Builder(baseUrl, "/api/downloader/jobs", "POST").body(body).build();
-        String respStr = HttpClient.executeToString(req);
+        return runDownloaderJob(body, timeout);
+    }
+
+    /** Audio-only stream: direct bootstrap audio if present, otherwise an audio downloader job. */
+    @Override
+    public AudioInfo getAudioInfo(String id, int timeout) throws IOException {
+        try {
+            HttpRequest req = new HttpRequest.Builder(baseUrl, "/api/streams/youtube/sabr/bootstrap")
+                    .addParam("url", "https://www.youtube.com/watch?v=" + id).build();
+            JSONObject bootstrap = JSON.getObject(HttpClient.executeToString(req, Math.min(timeout, 30000)));
+            JSONArray audioStreams = bootstrap.getArray("audioStreams");
+            String bestUrl = null;
+            String bestMime = null;
+            String bestFormat = null;
+            boolean bestMp4 = false;
+            double bestBitrate = -1;
+            if (audioStreams != null) {
+                for (int i = 0; i < audioStreams.size(); i++) {
+                    try {
+                        JSONObject f = audioStreams.getObject(i);
+                        String url = f.getString("url", "");
+                        if (url == null || url.length() == 0) continue;
+                        String mime = f.getString("mimeType", "").toLowerCase();
+                        String format = f.getString("format", "").toLowerCase();
+                        boolean mp4 = mime.startsWith("audio/mp4") || format.indexOf("m4a") != -1;
+                        double bitrate = f.getDouble("bitrate", 0);
+                        if (bestUrl == null || (mp4 && !bestMp4) || (mp4 == bestMp4 && bitrate > bestBitrate)) {
+                            bestUrl = url;
+                            bestMime = mime;
+                            bestFormat = format;
+                            bestMp4 = mp4;
+                            bestBitrate = bitrate;
+                        }
+                    } catch (JSONException ignored) {}
+                }
+            }
+            if (bestUrl != null) {
+                String ext = AudioInfo.extensionFor(bestMp4, bestMime, bestFormat, "webm");
+                return new AudioInfo(Utils.parseUrl(baseUrl, bestUrl), ext, bestMime);
+            }
+        } catch (Exception ignored) {
+            // fall through to the downloader job
+        }
+        String body = "{\"url\":\"https://www.youtube.com/watch?v=" + id + "\","
+                + "\"options\":{"
+                + "\"mode\":\"audio\","
+                + "\"quality\":\"128\","
+                + "\"format\":\"m4a\","
+                + "\"audioFormat\":\"mp4\","
+                + "\"allowQualityFallback\":true,"
+                + "\"sponsorBlock\":false,"
+                + "\"subtitles\":{\"enabled\":false}}}";
+        String artifact = runDownloaderJob(body, timeout);
+        return new AudioInfo(artifact, "m4a", "audio/mp4");
+    }
+
+    /** Creates a downloader job and waits for its SSE stream to yield the artifact URL. */
+    private String runDownloaderJob(String body, int timeout) throws IOException {
+        HttpRequest req = new HttpRequest.Builder(baseUrl, "/api/downloader/jobs", "POST").body(body).build();
+        String respStr = HttpClient.executeToString(req, Math.min(timeout, 60000));
         JSONObject resp = JSON.getObject(respStr);
         String jobId = resp.getString("id");
 
@@ -222,7 +281,9 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
                         if ("done".equals(status)) {
                             try {
                                 return Utils.parseUrl(baseUrl, eventJson.getString("artifactUrl"));
-                            } catch(JSONException e) { e.printStackTrace(); }
+                            } catch (JSONException e) {
+                                e.printStackTrace();
+                            }
                         } else if ("error".equals(status) || "failed".equals(status)) {
                             throw new IOException(eventJson.getString("error", "Download job failed"));
                         }
@@ -236,7 +297,6 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
                 try { in.close(); } catch (IOException ignored) {}
             }
         }
-
         throw new IOException("Downloader stream ended without returning an artifact URL");
     }
 

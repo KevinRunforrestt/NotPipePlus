@@ -22,7 +22,13 @@ class SSLDisabler {
                         public void checkServerTrusted(X509Certificate[] certs, String authType) {}
                     }
             };
-            SSLContext sc = SSLContext.getInstance("TLSv1");
+            SSLContext sc;
+            try {
+                // "TLS" negotiates the best version available (TLS 1.2 on newer devices, TLS 1.0 on Gingerbread).
+                sc = SSLContext.getInstance("TLS");
+            } catch (Exception ignored) {
+                sc = SSLContext.getInstance("TLSv1");
+            }
             sc.init(null, trustAllCerts, new SecureRandom());
             HttpsURLConnection.setDefaultSSLSocketFactory(sc.getSocketFactory());
             HttpsURLConnection.setDefaultHostnameVerifier(new HostnameVerifier() {

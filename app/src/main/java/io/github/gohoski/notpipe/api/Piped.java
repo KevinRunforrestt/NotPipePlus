@@ -22,7 +22,7 @@ import io.github.gohoski.notpipe.http.HttpRequest;
 import io.github.gohoski.notpipe.util.ImageRoutes;
 
 /** Created by Gleb on 05.06.2026. */
-class Piped implements Metadata, VideoStream {
+class Piped implements Metadata, VideoStream, AudioStream {
     private String baseUrl, proxyUrl;
     Piped(String baseUrl, String proxyUrl) {
         this.baseUrl = baseUrl;
@@ -226,7 +226,48 @@ class Piped implements Metadata, VideoStream {
     public String getVideoUrl(String id, String ignored, int ignored2) throws IOException {
         HttpRequest req = new HttpRequest(baseUrl, "/streams/" + id);
         JSONArray videoStreams = JSON.getObject(HttpClient.executeToString(req)).getArray("videoStreams");
+        if (videoStreams == null || videoStreams.size() == 0) {
+            throw new IOException("No video streams returned by Piped");
+        }
         return Utils.parseUrl(proxyUrl, videoStreams.getObject(videoStreams.size()-1).getString("url"));
+    }
+
+    /** Audio-only stream from Piped's audioStreams, preferring M4A/AAC over WebM/Opus. */
+    @Override
+    public AudioInfo getAudioInfo(String id, int timeout) throws IOException {
+        HttpRequest req = new HttpRequest(baseUrl, "/streams/" + id);
+        JSONObject json = JSON.getObject(HttpClient.executeToString(req, timeout));
+        JSONArray audioStreams = json.getArray("audioStreams");
+        String bestUrl = null;
+        String bestMime = null;
+        String bestFormat = null;
+        boolean bestMp4 = false;
+        double bestBitrate = -1;
+        if (audioStreams != null) {
+            for (int i = 0; i < audioStreams.size(); i++) {
+                try {
+                    JSONObject f = audioStreams.getObject(i);
+                    String url = f.getString("url", "");
+                    if (url == null || url.length() == 0) continue;
+                    String mime = f.getString("mimeType", "").toLowerCase();
+                    String format = f.getString("format", "").toLowerCase();
+                    boolean mp4 = mime.startsWith("audio/mp4") || format.indexOf("m4a") != -1;
+                    double bitrate = f.getDouble("bitrate", 0);
+                    if (bestUrl == null || (mp4 && !bestMp4) || (mp4 == bestMp4 && bitrate > bestBitrate)) {
+                        bestUrl = url;
+                        bestMime = mime;
+                        bestFormat = format;
+                        bestMp4 = mp4;
+                        bestBitrate = bitrate;
+                    }
+                } catch (JSONException ignored) {}
+            }
+        }
+        if (bestUrl == null) {
+            throw new IOException("No audio streams returned by Piped");
+        }
+        String ext = AudioInfo.extensionFor(bestMp4, bestMime, bestFormat, "webm");
+        return new AudioInfo(Utils.parseUrl(proxyUrl, bestUrl), ext, bestMime);
     }
 
     @Override

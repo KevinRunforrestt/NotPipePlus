@@ -37,6 +37,8 @@ public class ConfigManager {
     private static final String KEY_SHORT_LENGTH_SECONDS = "short_length_seconds";
     private static final String KEY_AUTO_CLEAR_CACHE = "auto_clear_cache";
     private static final String KEY_LAST_CACHE_CLEAR = "last_cache_clear";
+    private static final String KEY_SPONSOR_BLOCK = "sponsor_block_enabled";
+    private static final String KEY_SPONSOR_BLOCK_CATEGORIES = "sponsor_block_categories";
 
     private static final String SEPARATOR = ";";
 
@@ -100,6 +102,8 @@ public class ConfigManager {
         editor.putInt(KEY_SHORT_LENGTH_SECONDS, config.getShortLengthSeconds());
         editor.putBoolean(KEY_AUTO_CLEAR_CACHE, config.isAutoClearCache());
         editor.putLong(KEY_LAST_CACHE_CLEAR, config.getLastCacheClear());
+        editor.putBoolean(KEY_SPONSOR_BLOCK, config.isSponsorBlockEnabled());
+        editor.putString(KEY_SPONSOR_BLOCK_CATEGORIES, joinList(config.getSponsorBlockCategories()));
         String downloadFolder = config.getDownloadFolder();
         if (downloadFolder == null || downloadFolder.trim().length() == 0) {
             downloadFolder = Config.DEFAULT_DOWNLOAD_FOLDER;
@@ -153,6 +157,13 @@ public class ConfigManager {
         config.setShortLengthSeconds(prefs.getInt(KEY_SHORT_LENGTH_SECONDS, 90));
         config.setAutoClearCache(prefs.getBoolean(KEY_AUTO_CLEAR_CACHE, false));
         config.setLastCacheClear(prefs.getLong(KEY_LAST_CACHE_CLEAR, 0L));
+        config.setSponsorBlockEnabled(prefs.getBoolean(KEY_SPONSOR_BLOCK, true));
+        String sponsorCats = prefs.getString(KEY_SPONSOR_BLOCK_CATEGORIES, null);
+        if (sponsorCats != null) {
+            config.setSponsorBlockCategories(parseList(sponsorCats));
+        } else {
+            config.setSponsorBlockCategories(Config.defaultSponsorCategories());
+        }
 
         String downloadFolder = prefs.getString(KEY_DOWNLOAD_FOLDER, Config.DEFAULT_DOWNLOAD_FOLDER);
         if (downloadFolder != null && downloadFolder.trim().length() > 0) {

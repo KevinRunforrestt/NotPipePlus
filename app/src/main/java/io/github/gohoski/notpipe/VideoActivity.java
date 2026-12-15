@@ -16,6 +16,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.util.TypedValue;
 import android.view.Menu;
+import android.view.MotionEvent;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
@@ -49,6 +50,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 
+import io.github.gohoski.notpipe.api.AudioInfo;
+import io.github.gohoski.notpipe.api.AudioStream;
 import io.github.gohoski.notpipe.api.CommentsPage;
 import io.github.gohoski.notpipe.api.Codec;
 import io.github.gohoski.notpipe.api.Conversion;
@@ -72,6 +75,8 @@ import io.github.gohoski.notpipe.ui.VideoAdapter;
 import io.github.gohoski.notpipe.util.ChannelIconResolver;
 import io.github.gohoski.notpipe.util.ConnectivityMonitor;
 import io.github.gohoski.notpipe.util.ImageLoader;
+import io.github.gohoski.notpipe.util.ReturnYouTubeDislike;
+import io.github.gohoski.notpipe.util.SponsorBlock;
 import io.github.gohoski.notpipe.util.VttSubtitles;
 
 public class VideoActivity extends Activity implements ConnectivityMonitor.Listener {
@@ -122,6 +127,72 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
     private LoadCommentsTask loadCommentsTask;
     private LoadRelatedTask loadRelatedTask;
     private LoadMoreCommentsTask loadMoreCommentsTask;
+    private LoadExtrasTask loadExtrasTask;
+    private LoadSubtitlesTask loadSubtitlesTask;
+    private LoadVttTask loadVttTask;
+    private LoadRepliesTask loadRepliesTask;
+    private boolean destroyed = false;
+
+    // --- Player controls and SponsorBlock auto-skip ---
+    private PlayerMediaController mediaController;
+    private static final int SPONSOR_TICK_MS = 250;
+    private static final int SPONSOR_SEEK_OFFSET_MS = 350;
+    private List<SponsorBlock.Segment> sponsorSegments = new ArrayList<SponsorBlock.Segment>();
+    private Handler sponsorHandler = new Handler();
+    private long sponsorSuppressStart = -1;
+    private long sponsorSuppressEnd = -1;
+    private final Runnable sponsorTick = new Runnable() {
+        @Override
+        public void run() {
+            if (destroyed) return;
+            try {
+                if (videoPrepared && videoView != null && videoView.isPlaying()
+                        && sponsorSegments != null && !sponsorSegments.isEmpty()) {
+                    checkSponsorSkip(videoView.getCurrentPosition());
+                }
+            } catch (Exception ignored) {
+            }
+            sponsorHandler.postDelayed(this, SPONSOR_TICK_MS);
+        }
+    };
+
+    /** Platform MediaController that clears the SponsorBlock skip guard when the user touches its controls. */
+    private class PlayerMediaController extends MediaController {
+        PlayerMediaController(Context context) {
+            super(context, true);
+        }
+
+        @Override
+        public void show(int timeout) {
+            super.show(timeout);
+            // Gingerbread leaves unfocused buttons stale when the panel window is re-added; repaint the controls.
+            invalidateAll(this);
+            postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    invalidateAll(PlayerMediaController.this);
+                }
+            }, 100);
+        }
+
+        private void invalidateAll(View v) {
+            v.invalidate();
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    invalidateAll(g.getChildAt(i));
+                }
+            }
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+                clearSponsorSuppression();
+            }
+            return super.dispatchTouchEvent(ev);
+        }
+    }
 
     // Retry Handler and Runnable to manage automated recovery on I/O errors (1, -1004)
     private Handler retryHandler = new Handler();
@@ -468,11 +539,14 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         cancelVideoTimeout();
         stopPositionTracking();
+        stopSponsorTicker();
         if (videoView != null) {
             videoView.stopPlayback();
             videoView.setVideoURI(null);
             videoView.setMediaController(null);
         }
+        mediaController = null;
+        clearSponsorSuppression();
         videoPlaying = false;
         videoPrepared = false;
         videoUrl = null;
@@ -701,6 +775,9 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                         play.setVisibility(View.GONE);
 
                         videoPrepared = true;
+                        if (sponsorSegments != null && !sponsorSegments.isEmpty()) {
+                            startSponsorTicker();
+                        }
                         if (videoPosition > 0) {
                             videoView.seekTo(videoPosition);
                         }
@@ -708,9 +785,10 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                         AspectRatioVideoView arvv = (AspectRatioVideoView) videoView;
                         arvv.setVideoDimensions(mp.getVideoWidth(), mp.getVideoHeight());
 
-                        MediaController mc = new MediaController(context);
-                        mc.setAnchorView(videoFrame);
-                        videoView.setMediaController(mc);
+                        mediaController = new PlayerMediaController(context);
+                        videoView.setMediaController(mediaController);
+                        // VideoView.setMediaController() re-anchors and inflates the platform buttons, so bind after it.
+                        bindMediaControllerButtons(mediaController);
 
                         if (isOpencore) {
                             videoView.postDelayed(new Runnable() {
@@ -743,6 +821,13 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                 cancelVideoTimeout();
                 videoPlaying = false;
                 videoPosition = 0;
+                stopSponsorTicker();
+                stopPositionTracking();
+                if (mediaController != null && mediaController.isShowing()) {
+                    mediaController.hide();
+                }
+                // Let the screen turn off again once playback has finished.
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             }
         });
 
@@ -868,6 +953,59 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         }
     }
 
+    /** Fetches Return YouTube Dislike and, when enabled, SponsorBlock segments for this video. */
+    private void loadVideoExtras() {
+        if (videoId == null || videoId.length() == 0) return;
+        if (loadExtrasTask != null) loadExtrasTask.cancel(true);
+        loadExtrasTask = new LoadExtrasTask();
+        loadExtrasTask.execute(videoId);
+    }
+
+    private static class Extras {
+        long dislikes = -1;
+        List<SponsorBlock.Segment> segments = new ArrayList<SponsorBlock.Segment>();
+        String videoId;
+    }
+
+    private class LoadExtrasTask extends AsyncTask<String, Void, Extras> {
+        @Override
+        protected Extras doInBackground(String... params) {
+            Extras extras = new Extras();
+            extras.videoId = params[0];
+            if (isCancelled()) return extras;
+            extras.dislikes = ReturnYouTubeDislike.fetchDislikes(params[0], 8000);
+            if (isCancelled()) return extras;
+            if (config.isSponsorBlockEnabled()) {
+                extras.segments = SponsorBlock.fetchSegments(params[0], 8000, config.getSponsorBlockCategories(), config.getPipedInstances());
+            }
+            return extras;
+        }
+
+        @Override
+        protected void onPostExecute(Extras extras) {
+            if (extras == null || destroyed || isFinishing()) return;
+            if (videoId == null || !videoId.equals(extras.videoId)) return;
+            if (extras.dislikes >= 0) {
+                Button dislikeButton = (Button) findViewById(R.id.dislike);
+                if (dislikeButton != null) {
+                    dislikeButton.setText(Utils.formatNumber(context, extras.dislikes));
+                }
+            }
+            sponsorSegments = extras.segments != null
+                    ? extras.segments : new ArrayList<SponsorBlock.Segment>();
+            clearSponsorSuppression();
+            if (!sponsorSegments.isEmpty() && videoPrepared && videoPlaying) {
+                startSponsorTicker();
+                try {
+                    if (videoView != null) {
+                        checkSponsorSkip(videoView.getCurrentPosition());
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
     @Override
     protected void onRestoreInstanceState(Bundle savedInstanceState) {
         super.onRestoreInstanceState(savedInstanceState);
@@ -912,9 +1050,12 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
 
     @Override
     protected void onDestroy() {
+        destroyed = true;
         super.onDestroy();
         systemUiHandler.removeCallbacks(hideSystemUiRunnable);
         scrollHandler.removeCallbacks(scrollCheckRunnable);
+        subtitleHandler.removeCallbacks(subtitleTick);
+        stopSponsorTicker();
         if (retryRunnable != null) {
             retryHandler.removeCallbacks(retryRunnable);
         }
@@ -931,6 +1072,10 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         if (loadCommentsTask != null) loadCommentsTask.cancel(true);
         if (loadRelatedTask != null) loadRelatedTask.cancel(true);
         if (loadMoreCommentsTask != null) loadMoreCommentsTask.cancel(true);
+        if (loadExtrasTask != null) loadExtrasTask.cancel(true);
+        if (loadSubtitlesTask != null) loadSubtitlesTask.cancel(true);
+        if (loadVttTask != null) loadVttTask.cancel(true);
+        if (loadRepliesTask != null) loadRepliesTask.cancel(true);
     }
 
     /** Detaches image views and cancels their pending loads so this activity can be collected after navigation. */
@@ -1002,6 +1147,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         super.onPause();
         ConnectivityMonitor.unregister(this);
         stopPositionTracking();
+        stopSponsorTicker();
         // No subtitle ticks while not in the foreground.
         stopSubtitleTicker();
         try {
@@ -1026,6 +1172,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         super.onStop();
         isActivityStopped = true;
         cancelVideoTimeout(); // no timeouts in the background
+        stopSponsorTicker();
 
         if (videoView != null && videoUrl != null) {
             videoView.stopPlayback();
@@ -1057,6 +1204,10 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                     isVideoViewNeedsReload = false;
                 }
             }
+        }
+        if (videoPrepared && videoPlaying && videoView != null
+                && sponsorSegments != null && !sponsorSegments.isEmpty()) {
+            startSponsorTicker();
         }
         if (relatedLoaded) {
             ViewGroup relatedViewGroup = (ViewGroup) relatedList;
@@ -1333,6 +1484,116 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         commentsLoading = (ProgressBar) findViewById(R.id.comments_loading);
         scrollView = (ScrollView) findViewById(R.id.scroll_view);
         tabsScrollView = findViewById(R.id.tabs_scroll_view);
+    }
+
+    /** Makes the platform rewind/fast-forward buttons seek by 10 seconds instead of the system defaults. */
+    private void bindMediaControllerButtons(MediaController controller) {
+        int rewId = getResources().getIdentifier("rew", "id", "android");
+        int ffwdId = getResources().getIdentifier("ffwd", "id", "android");
+        View rew = rewId != 0 ? controller.findViewById(rewId) : null;
+        View ffwd = ffwdId != 0 ? controller.findViewById(ffwdId) : null;
+        if (rew != null) {
+            rew.setVisibility(View.VISIBLE);
+            rew.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    seekRelative(-10000);
+                }
+            });
+        }
+        if (ffwd != null) {
+            ffwd.setVisibility(View.VISIBLE);
+            ffwd.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    seekRelative(10000);
+                }
+            });
+        }
+    }
+
+    /** Seeks the internal player by a relative amount (clamped to the video bounds). */
+    private void seekRelative(int deltaMs) {
+        if (videoView == null || !videoPrepared) return;
+        try {
+            int pos = videoView.getCurrentPosition() + deltaMs;
+            if (pos < 0) pos = 0;
+            int duration = 0;
+            try {
+                duration = videoView.getDuration();
+            } catch (Exception ignored) {
+            }
+            if (duration > 0 && pos > duration) pos = duration;
+            // A manual seek invalidates the last skipped range so rewinding into it skips again.
+            clearSponsorSuppression();
+            videoView.seekTo(pos);
+            videoPosition = pos;
+            if (mediaController != null && mediaController.isShowing()) {
+                mediaController.show(3000);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void clearSponsorSuppression() {
+        sponsorSuppressStart = -1;
+        sponsorSuppressEnd = -1;
+    }
+
+    private void startSponsorTicker() {
+        sponsorHandler.removeCallbacks(sponsorTick);
+        sponsorHandler.postDelayed(sponsorTick, SPONSOR_TICK_MS);
+    }
+
+    private void stopSponsorTicker() {
+        sponsorHandler.removeCallbacks(sponsorTick);
+    }
+
+    /** Skips the SponsorBlock segment containing the current playback position, once per crossing. */
+    private void checkSponsorSkip(int pos) {
+        if (sponsorSuppressEnd >= 0) {
+            // Stale positions reported while MediaPlayer is still seeking into the skipped range
+            // must not trigger a second seek of the same segment.
+            if (pos >= sponsorSuppressStart - 1000 && pos <= sponsorSuppressEnd + 100) {
+                return;
+            }
+            sponsorSuppressStart = -1;
+            sponsorSuppressEnd = -1;
+        }
+        for (int i = 0; i < sponsorSegments.size(); i++) {
+            SponsorBlock.Segment seg = sponsorSegments.get(i);
+            if (pos < seg.startMs) break;
+            if (pos < seg.endMs) {
+                // Skip overlapping/adjacent selected segments in one jump so the player never
+                // re-enters the tail of the segment or lands in the middle of a neighbouring one.
+                long skipEnd = seg.endMs;
+                for (int j = i + 1; j < sponsorSegments.size(); j++) {
+                    SponsorBlock.Segment next = sponsorSegments.get(j);
+                    if (next.startMs <= skipEnd + SPONSOR_SEEK_OFFSET_MS) {
+                        if (next.endMs > skipEnd) skipEnd = next.endMs;
+                    } else {
+                        break;
+                    }
+                }
+                long targetLong = skipEnd + SPONSOR_SEEK_OFFSET_MS;
+                int duration = 0;
+                try {
+                    duration = videoView.getDuration();
+                } catch (Exception ignored) {
+                }
+                if (duration > 0 && targetLong > duration) targetLong = duration;
+                int target = targetLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) targetLong;
+                sponsorSuppressStart = seg.startMs;
+                sponsorSuppressEnd = skipEnd;
+                try {
+                    videoView.seekTo(target);
+                    videoPosition = target;
+                    Toast.makeText(context, R.string.skipping_segment, Toast.LENGTH_SHORT).show();
+                } catch (Exception ignored) {
+                }
+                return;
+            }
+        }
     }
 
     private void setupAdapters() {
@@ -1890,8 +2151,12 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         ((TextView) findViewById(R.id.subscribers)).setText(Utils.formatNumber(context, video.subscribers));
         if (video.likes > 0)
             ((Button) findViewById(R.id.like)).setText(Utils.formatNumber(context, video.likes));
+        Button dislikeButton = (Button) findViewById(R.id.dislike);
+        if (dislikeButton != null) dislikeButton.setText("");
         ((TextView) findViewById(R.id.views)).setText(getString(R.string.views, Utils.formatNumber(context, video.views)) +
                 "   " + Utils.formatTimeAgo(context, video.publishedAt));
+
+        loadVideoExtras();
 
         resolvedQuality = determineQuality();
         final String quality = resolvedQuality;
@@ -1999,11 +2264,12 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         }
     }
 
-    /** Quality picker with the 1080p warning and duration checks. */
+    /** Share/actions menu: copy link, download video, download audio or share in apps. */
     private void showShareMenuDialog() {
         final String[] options = new String[] {
                 getString(R.string.copy_link),
                 getString(R.string.download),
+                getString(R.string.download_audio),
                 getString(R.string.share)
         };
 
@@ -2017,10 +2283,13 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                             case 0: // Copy link
                                 copyVideoLink();
                                 break;
-                            case 1: // Download
-                                showDownloadOptionsDialog();
+                            case 1: // Download video
+                                showDownloadOptionsDialog(false);
                                 break;
-                            case 2: // Share in apps
+                            case 2: // Download audio
+                                showDownloadOptionsDialog(true);
+                                break;
+                            case 3: // Share in apps
                                 shareVideoIntent();
                                 break;
                         }
@@ -2051,8 +2320,8 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         } catch (android.content.ActivityNotFoundException ignored) {}
     }
 
-    /** Renders the download dialog: folder path, quality, instance and progress. */
-    private void showDownloadOptionsDialog() {
+    /** Renders the download dialog: folder path, quality (video only), instance and audio mode. */
+    private void showDownloadOptionsDialog(final boolean audioOnly) {
         if (video == null) {
             Toast.makeText(context, R.string.wait_for_load, Toast.LENGTH_SHORT).show();
             return;
@@ -2086,23 +2355,40 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
             qualities[i] = displayQualities[i].replace("p", "");
         }
 
-        LinearLayout qualityRow = new LinearLayout(context);
-        qualityRow.setOrientation(LinearLayout.HORIZONTAL);
-        qualityRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView qualityLabel = new TextView(context);
-        qualityLabel.setText(R.string.video_quality);
-        qualityLabel.setTypeface(null, Typeface.BOLD);
-        qualityLabel.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
-        qualityRow.addView(qualityLabel);
-        final Spinner qualitySpinner = new Spinner(context);
-        ArrayAdapter<CharSequence> qualityAdapter = ArrayAdapter.createFromResource(context, R.array.qualities, android.R.layout.simple_spinner_item);
-        qualityAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        qualitySpinner.setAdapter(qualityAdapter);
-        setSpinnerSelection(qualitySpinner, config.getPreferredQuality() + "p");
-        qualityRow.addView(qualitySpinner, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        layout.addView(qualityRow);
+        final Spinner qualitySpinner;
+        if (audioOnly) {
+            qualitySpinner = null;
+            TextView audioInfo = new TextView(context);
+            audioInfo.setText(R.string.audio_best);
+            audioInfo.setPadding(0, pad / 2, 0, 0);
+            layout.addView(audioInfo);
+        } else {
+            LinearLayout qualityRow = new LinearLayout(context);
+            qualityRow.setOrientation(LinearLayout.HORIZONTAL);
+            qualityRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView qualityLabel = new TextView(context);
+            qualityLabel.setText(R.string.video_quality);
+            qualityLabel.setTypeface(null, Typeface.BOLD);
+            qualityLabel.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+            qualityRow.addView(qualityLabel);
+            qualitySpinner = new Spinner(context);
+            ArrayAdapter<CharSequence> qualityAdapter = ArrayAdapter.createFromResource(context,
+                    R.array.qualities, android.R.layout.simple_spinner_item);
+            qualityAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            qualitySpinner.setAdapter(qualityAdapter);
+            setSpinnerSelection(qualitySpinner, config.getPreferredQuality() + "p");
+            qualityRow.addView(qualitySpinner, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            layout.addView(qualityRow);
+        }
 
-        final List<Manager.InstanceInfo> instances = Manager.getInstance().videoInstancesInfo();
+        final List<Manager.InstanceInfo> instances = audioOnly
+                ? Manager.getInstance().audioInstancesInfo()
+                : Manager.getInstance().videoInstancesInfo();
+        if (audioOnly && instances.isEmpty()) {
+            Toast.makeText(context, R.string.no_audio_instances, Toast.LENGTH_SHORT).show();
+            return;
+        }
         final List<Object> instanceItems = new ArrayList<Object>();
         Manager.InstanceInfo autoEntry = new Manager.InstanceInfo();
         autoEntry.host = getString(R.string.auto);
@@ -2202,7 +2488,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         scroll.addView(layout);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(context)
-                .setTitle(R.string.download)
+                .setTitle(audioOnly ? R.string.download_audio : R.string.download)
                 .setView(scroll)
                 .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialogInterface, int i) {}
@@ -2227,10 +2513,17 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                     ConfigManager.getInstance().saveConfig(config);
                     config = ConfigManager.getInstance().getConfig();
                 }
-                String selectedQuality = qualities[qualitySpinner.getSelectedItemPosition()];
-                VideoStream pinnedInstance = selectedInstance[0] != null ? selectedInstance[0].instance : null;
+                String selectedQuality = audioOnly
+                        ? null : qualities[qualitySpinner.getSelectedItemPosition()];
+                Manager.InstanceInfo selected = selectedInstance[0];
+                VideoStream pinnedInstance = (!audioOnly && selected != null) ? selected.instance : null;
+                AudioStream pinnedAudioInstance = (audioOnly && selected != null) ? selected.audioInstance : null;
                 dialog.dismiss();
-                startVideoDownload(selectedQuality, pinnedInstance);
+                if (audioOnly) {
+                    startAudioDownload(pinnedAudioInstance);
+                } else {
+                    startVideoDownload(selectedQuality, pinnedInstance);
+                }
             }
         });
     }
@@ -2238,18 +2531,15 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
     /** Finds the dropdown index of the stream instance currently serving this video. */
     private int resolvePinnedInstancePosition(List<Object> items) {
         String currentHost = videoStream != null ? videoStream.getHost() : null;
-        int fallback = 0;
-        for (int i = 0; i < items.size(); i++) {
-            Object item = items.get(i);
-            if (!(item instanceof Manager.InstanceInfo)) continue;
-            Manager.InstanceInfo info = (Manager.InstanceInfo) item;
-            if (info.instance == null) {
-                fallback = i;
-            } else if (currentHost != null && currentHost.equals(info.host)) {
-                return i;
+        if (currentHost != null) {
+            for (int i = 0; i < items.size(); i++) {
+                Object item = items.get(i);
+                if (item instanceof Manager.InstanceInfo && currentHost.equals(((Manager.InstanceInfo) item).host)) {
+                    return i;
+                }
             }
         }
-        return fallback;
+        return 0; // Auto
     }
 
     private void setSpinnerSelection(Spinner spinner, String value) {
@@ -2266,26 +2556,40 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
             Toast.makeText(context, R.string.storage_unavailable, Toast.LENGTH_LONG).show();
             return;
         }
-        userDownloadTask = new UserDownloadTask(quality, pinnedInstance);
+        userDownloadTask = new UserDownloadTask(quality, pinnedInstance, false, null);
+        userDownloadTask.execute(videoId);
+    }
+
+    private void startAudioDownload(AudioStream pinnedAudioInstance) {
+        if (!VideoStorage.hasWritableStorage(context)) {
+            Toast.makeText(context, R.string.storage_unavailable, Toast.LENGTH_LONG).show();
+            return;
+        }
+        userDownloadTask = new UserDownloadTask(null, null, true, pinnedAudioInstance);
         userDownloadTask.execute(videoId);
     }
 
     private class UserDownloadTask extends AsyncTask<String, Integer, File> {
         private final String quality;
         private final VideoStream pinnedInstance;
+        private final boolean audioOnly;
+        private final AudioStream pinnedAudioInstance;
+        private String resolvedExtension = "m4a";
         private android.app.ProgressDialog progressDialog;
         private String errorMessage = null;
         private boolean isNoSpaceError = false;
 
-        UserDownloadTask(String quality, VideoStream pinnedInstance) {
+        UserDownloadTask(String quality, VideoStream pinnedInstance, boolean audioOnly, AudioStream pinnedAudioInstance) {
             this.quality = quality;
             this.pinnedInstance = pinnedInstance;
+            this.audioOnly = audioOnly;
+            this.pinnedAudioInstance = pinnedAudioInstance;
         }
 
         @Override
         protected void onPreExecute() {
             progressDialog = new android.app.ProgressDialog(context);
-            progressDialog.setTitle(getString(R.string.download));
+            progressDialog.setTitle(getString(audioOnly ? R.string.download_audio : R.string.download));
             progressDialog.setMessage(getString(R.string.resolving_stream));
             progressDialog.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
             progressDialog.setMax(100);
@@ -2310,13 +2614,21 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         protected File doInBackground(String... params) {
             String targetVideoId = params[0];
             String streamUrl = null;
-            int timeout = getTimeoutForQuality(quality);
+            int timeout = audioOnly ? 30000 : getTimeoutForQuality(quality);
 
             try {
                 Utils.waitForConnection(context);
 
                 // 1. Resolve the stream URL
-                if (pinnedInstance != null) {
+                if (audioOnly) {
+                    AudioInfo audioInfo = Manager.getInstance().getAudioInfo(targetVideoId, timeout, pinnedAudioInstance, null, null);
+                    if (audioInfo != null) {
+                        streamUrl = audioInfo.url;
+                        if (audioInfo.extension != null && audioInfo.extension.length() > 0) {
+                            resolvedExtension = audioInfo.extension;
+                        }
+                    }
+                } else if (pinnedInstance != null) {
                     try {
                         streamUrl = pinnedInstance.getVideoUrl(targetVideoId, quality, timeout);
                     } catch (io.github.gohoski.notpipe.api.ContentUnavailableException e) {
@@ -2368,7 +2680,9 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                         : targetVideoId;
                 if (sanitizedTitle.length() == 0) sanitizedTitle = targetVideoId;
 
-                File destinationFile = new File(downloadDir, sanitizedTitle + "_" + quality + "p.mp4");
+                File destinationFile = audioOnly
+                        ? new File(downloadDir, sanitizedTitle + "." + resolvedExtension)
+                        : new File(downloadDir, sanitizedTitle + "_" + quality + "p.mp4");
 
                 // 3. Download with progress + speed reporting
                 HttpClient.downloadToFile(streamUrl, destinationFile.getAbsolutePath(), timeout, new HttpClient.DownloadProgressListener() {
@@ -2420,11 +2734,11 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
 
         @Override
         protected void onProgressUpdate(Integer... values) {
-            if (isCancelled() || progressDialog == null || !progressDialog.isShowing()) return;
+            if (destroyed || isCancelled() || progressDialog == null || !progressDialog.isShowing()) return;
 
             if (progressDialog.isIndeterminate()) {
                 progressDialog.setIndeterminate(false);
-                progressDialog.setMessage(getString(R.string.downloading));
+                progressDialog.setMessage(getString(audioOnly ? R.string.downloading_audio : R.string.downloading));
             }
 
             if (values.length >= 2) {
@@ -2445,6 +2759,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
             if (progressDialog != null && progressDialog.isShowing()) {
                 progressDialog.dismiss();
             }
+            if (destroyed || isFinishing()) return;
 
             if (isNoSpaceError) {
                 Toast.makeText(context, R.string.sd_card_space, Toast.LENGTH_LONG).show();
@@ -2526,20 +2841,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                         dialog.dismiss();
                         final String selectedQuality = qualities[which];
                         if (selectedQuality.equals(config.getPreferredQuality())) return; // same quality: no reload
-
-                        if ("1080".equals(selectedQuality)) {
-                            new AlertDialog.Builder(context)
-                                    .setTitle(android.R.string.dialog_alert_title)
-                                    .setMessage(R.string.experimental_1080)
-                                    .setPositiveButton(android.R.string.yes, new DialogInterface.OnClickListener() {
-                                        @Override
-                                        public void onClick(DialogInterface d, int w) {
-                                            applyQuality(selectedQuality);
-                                        }
-                                    })
-                                    .setNegativeButton(android.R.string.cancel, null)
-                                    .show();
-                        } else applyQuality(selectedQuality);
+                        applyQuality(selectedQuality);
                     }
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
@@ -2615,7 +2917,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
 
         @Override
         protected void onPostExecute(final Video fetchedVideo) {
-            if (isCancelled()) return;
+            if (destroyed || isFinishing() || isCancelled()) return;
             if (fetchedVideo == null) {
                 findViewById(R.id.loading).setVisibility(View.GONE);
                 if (contentUnavailable) {
@@ -2681,46 +2983,47 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                 String id = params[0];
                 if (isCancelled()) return null;
                 File cachedVideo = getCachedVideoFile(id);
-                if (cachedVideo.exists()) return cachedVideo.getAbsolutePath();
                 String quality = params.length > 1 ? params[1] : (taskQuality != null ? taskQuality : (resolvedQuality != null ? resolvedQuality : config.getPreferredQuality()));
                 if (quality == null) {
                     quality = "360";
                 }
+                // Set before any early return so the cached path keeps the right quality metadata.
                 requestedQuality = quality;
-                // Keep one dead node from eating the whole buffer budget.
-                int timeout = Math.min(getTimeoutForQuality(quality), 40000);
+                if (cachedVideo.exists()) return cachedVideo.getAbsolutePath();
+                int timeout = getTimeoutForQuality(quality);
                 // A 360p-era instance cannot serve HQ: null it so the Manager iterates the HQ-capable list instead.
                 if (targetInstance != null && !config.isConvertVideos()
                         && !"360".equals(quality)
                         && !Manager.getInstance().getHqInstances().contains(targetInstance)) {
                     targetInstance = null;
                 }
-                if (targetInstance != null) {
+                VideoStream pinned = targetInstance;
+                if (pinned != null) {
                     try {
-                        if (config.isConvertVideos() && targetInstance instanceof Conversion) {
+                        if (config.isConvertVideos() && pinned instanceof Conversion) {
                             if (isCancelled()) return null;
-                            return ((Conversion) targetInstance).getConvUrl(id, Codec.fromIndex(config.getConvertCodec()));
+                            return ((Conversion) pinned).getConvUrl(id, Codec.fromIndex(config.getConvertCodec()));
                         }
                         if (isCancelled()) return null;
-                        return targetInstance.getVideoUrl(id, quality, timeout);
+                        String url = pinned.getVideoUrl(id, quality, timeout);
+                        if (successInstance[0] == null) successInstance[0] = pinned;
+                        return url;
                     } catch (Exception e) {
                         if (isCancelled()) return null;
-                        // 404 without conversion = the video is gone: rethrow
-                        if (e instanceof java.io.FileNotFoundException && !config.isConvertVideos()) {
-                            throw e;
-                        }
                         // Drop it from the conversion list on any failure
-                        if (config.isConvertVideos() && targetInstance instanceof Conversion) {
-                            Manager.getInstance().getConversion().remove((Conversion) targetInstance);
+                        if (config.isConvertVideos() && pinned instanceof Conversion) {
+                            Manager.getInstance().getConversion().remove((Conversion) pinned);
                         }
-                        // Fall through to the Manager chain
-                        targetInstance = null;
+                        // A single backend failing (including 404) must not abort the fallback chain:
+                        // another HQ-capable instance may still serve this quality.
+                        pinned = null;
+                        if (e instanceof ContentUnavailableException) throw e;
                     }
                 }
                 if (isCancelled()) return null;
                 if (config.isConvertVideos())
-                    return Manager.getInstance().getConvUrl(id, quality, Codec.fromIndex(config.getConvertCodec()), targetInstance, successInstance, attemptListener);
-                return Manager.getInstance().getVideoUrl(id, quality, timeout, targetInstance, successInstance, attemptListener);
+                    return Manager.getInstance().getConvUrl(id, quality, Codec.fromIndex(config.getConvertCodec()), pinned, successInstance, attemptListener);
+                return Manager.getInstance().getVideoUrl(id, quality, timeout, pinned, successInstance, attemptListener);
             } catch (java.io.FileNotFoundException e) {
                 isFileNotFound = true;
                 errorMessage = e.getMessage();
@@ -2733,7 +3036,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
 
         @Override
         protected void onProgressUpdate(String... values) {
-            if (isCancelled()) return;
+            if (destroyed || isCancelled()) return;
             if (values != null && values.length > 0 && values[0] != null) {
                 updatePlaybackViaText(values[0]);
             }
@@ -2741,7 +3044,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
 
         @Override
         protected void onPostExecute(String resultUrl) {
-            if (isCancelled()) return;
+            if (destroyed || isFinishing() || isCancelled()) return;
             isUsingMetadataUrl = false;
 
             if (resultUrl != null) {
@@ -3010,7 +3313,8 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         if (subtitlesTaskRunning) return;
         subtitlesTaskRunning = true;
         Toast.makeText(context, R.string.subtitles_loading, Toast.LENGTH_SHORT).show();
-        new LoadSubtitlesTask().execute(videoId);
+        loadSubtitlesTask = new LoadSubtitlesTask();
+        loadSubtitlesTask.execute(videoId);
     }
 
     /** Builds the "Off" + track picker with the active track preselected. */
@@ -3063,7 +3367,8 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         if (subtitleView != null) subtitleView.setVisibility(View.GONE);
         String label = track.label != null && track.label.length() > 0 ? track.label : track.code;
         Toast.makeText(context, label, Toast.LENGTH_SHORT).show();
-        new LoadVttTask().execute(buildVttCandidates(track));
+        loadVttTask = new LoadVttTask();
+        loadVttTask.execute(buildVttCandidates(track));
     }
 
     /** Invidious caption fallbacks tried per selected track. */
@@ -3217,7 +3522,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         @Override
         protected void onPostExecute(List<SubtitleTrack> result) {
             subtitlesTaskRunning = false;
-            if (isFinishing()) return;
+            if (destroyed || isFinishing() || isCancelled()) return;
             if (result == null) {
                 Toast.makeText(context, R.string.subtitles_error, Toast.LENGTH_LONG).show();
                 return;
@@ -3264,7 +3569,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
 
         @Override
         protected void onPostExecute(VttSubtitles parsed) {
-            if (isFinishing()) return;
+            if (destroyed || isFinishing() || isCancelled()) return;
             if (parsed == null || parsed.size() == 0) {
                 activeSubtitleTrack = null;
                 Toast.makeText(context, R.string.subtitles_error, Toast.LENGTH_LONG).show();
@@ -3553,7 +3858,8 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         }
         parent.repliesLoading = true;
         commentsAdapter.notifyDataSetChanged(); // "Loading replies..."
-        new LoadRepliesTask().execute(parent);
+        loadRepliesTask = new LoadRepliesTask();
+        loadRepliesTask.execute(parent);
     }
 
     /** Inserts reply rows under their parent and refreshes the list. */
@@ -3600,7 +3906,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
 
         @Override
         protected void onPostExecute(List<Comment> result) {
-            if (isCancelled() || isFinishing()) return;
+            if (destroyed || isCancelled() || isFinishing()) return;
             if (parent == null) return;
             insertCommentReplies(parent, result);
         }

@@ -175,8 +175,19 @@ public class HttpClient {
             String loc = connection.getHeaderField("Location");
             if (loc == null)
                 throw new IOException("No video url returned");
-            else
+            loc = loc.trim();
+            if (loc.regionMatches(true, 0, "http://", 0, 7)
+                    || loc.regionMatches(true, 0, "https://", 0, 8)) {
+                return loc;
+            }
+            if (loc.startsWith("//")) {
+                String scheme = baseUrl.toLowerCase().startsWith("https://") ? "https:" : "http:";
+                return scheme + loc;
+            }
+            if (loc.startsWith("/")) {
                 return baseUrl + loc;
+            }
+            return baseUrl + "/" + loc;
         } finally {
             if (connection != null) {
                 connection.disconnect();

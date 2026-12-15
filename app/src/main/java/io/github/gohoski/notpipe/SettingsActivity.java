@@ -16,6 +16,9 @@ import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import io.github.gohoski.notpipe.api.Manager;
 import io.github.gohoski.notpipe.config.Config;
 import io.github.gohoski.notpipe.config.ConfigManager;
@@ -26,6 +29,17 @@ import io.github.gohoski.notpipe.util.InstancesUpdater;
 public class SettingsActivity extends Activity implements InstancesUpdater.OnInstancesUpdatedListener {
     /** Minutes offered by the feed auto-update interval spinner. */
     private static final int[] FEED_INTERVAL_MINUTES = { 15, 30, 60, 180, 360, 720, 1440 };
+    /** CheckBox ids in the same order as Config.SPONSOR_CATEGORIES. */
+    private static final int[] SPONSOR_CATEGORY_IDS = {
+            R.id.sponsor_cat_sponsor,
+            R.id.sponsor_cat_selfpromo,
+            R.id.sponsor_cat_interaction,
+            R.id.sponsor_cat_intro,
+            R.id.sponsor_cat_outro,
+            R.id.sponsor_cat_music_offtopic,
+            R.id.sponsor_cat_preview,
+            R.id.sponsor_cat_filler
+    };
 
     private LinearLayout apiInstancesContainer;
     private Button showInstancesButton;
@@ -42,6 +56,9 @@ public class SettingsActivity extends Activity implements InstancesUpdater.OnIns
     private Spinner qualitySpinner;
     private Spinner feedModeSpinner, feedIntervalSpinner;
     private CheckBox hidePopularChk;
+    private CheckBox sponsorBlockChk;
+    private LinearLayout sponsorCategoriesContainer;
+    private CheckBox[] sponsorCategoryChecks;
     private InstanceSection invidiousSection;
     private InstanceSection ytApiLegacySection;
     private InstanceSection yt2009Section;
@@ -85,26 +102,28 @@ public class SettingsActivity extends Activity implements InstancesUpdater.OnIns
         hideShortsRecChk = (CheckBox) findViewById(R.id.hide_shorts_rec_chk);
         hideShortsSubsChk = (CheckBox) findViewById(R.id.hide_shorts_subs_chk);
         shortLengthEdit = (EditText) findViewById(R.id.short_length_edit);
+        sponsorBlockChk = (CheckBox) findViewById(R.id.sponsor_block_chk);
+        sponsorCategoriesContainer = (LinearLayout) findViewById(R.id.sponsor_categories_container);
 
         hideShortsRecChk.setChecked(config.isHideShortsRecommendations());
         hideShortsSubsChk.setChecked(config.isHideShortsSubscriptions());
         shortLengthEdit.setText(String.valueOf(config.getShortLengthSeconds()));
 
-        // 1080p is still experimental: warn right in the spinner.
-        qualitySpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                if ("1080p".equals(parent.getItemAtPosition(position))) {
-                    new android.app.AlertDialog.Builder(context)
-                            .setTitle(android.R.string.dialog_alert_title)
-                            .setMessage(R.string.experimental_1080)
-                            .setPositiveButton(android.R.string.ok, null)
-                            .show();
-                }
+        sponsorCategoryChecks = new CheckBox[SPONSOR_CATEGORY_IDS.length];
+        List<String> sponsorCategories = config.getSponsorBlockCategories();
+        for (int i = 0; i < SPONSOR_CATEGORY_IDS.length; i++) {
+            CheckBox box = (CheckBox) findViewById(SPONSOR_CATEGORY_IDS[i]);
+            sponsorCategoryChecks[i] = box;
+            if (box != null && sponsorCategories != null) {
+                box.setChecked(sponsorCategories.contains(Config.SPONSOR_CATEGORIES[i]));
             }
-
+        }
+        sponsorBlockChk.setChecked(config.isSponsorBlockEnabled());
+        updateSponsorCategoriesEnabled(sponsorBlockChk.isChecked());
+        sponsorBlockChk.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
-            public void onNothingSelected(AdapterView<?> parent) {
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                updateSponsorCategoriesEnabled(isChecked);
             }
         });
 
@@ -275,6 +294,20 @@ public class SettingsActivity extends Activity implements InstancesUpdater.OnIns
         return String.format("%d KB", bytes / 1024L);
     }
 
+    /** Enables or disables the SponsorBlock category checkboxes with the master switch. */
+    private void updateSponsorCategoriesEnabled(boolean enabled) {
+        if (sponsorCategoriesContainer != null) {
+            sponsorCategoriesContainer.setEnabled(enabled);
+        }
+        if (sponsorCategoryChecks != null) {
+            for (int i = 0; i < sponsorCategoryChecks.length; i++) {
+                if (sponsorCategoryChecks[i] != null) {
+                    sponsorCategoryChecks[i].setEnabled(enabled);
+                }
+            }
+        }
+    }
+
     private void setCacheControlsVisibility(int visibility) {
         if (clearCacheButton != null) clearCacheButton.setVisibility(visibility);
         if (autoClearCacheChk != null) autoClearCacheChk.setVisibility(visibility);
@@ -306,6 +339,16 @@ public class SettingsActivity extends Activity implements InstancesUpdater.OnIns
             shortLength = Integer.parseInt(shortLengthEdit.getText().toString().trim());
         } catch (Exception ignored) {}
         config.setShortLengthSeconds(shortLength);
+        config.setSponsorBlockEnabled(sponsorBlockChk != null && sponsorBlockChk.isChecked());
+        List<String> selectedSponsorCategories = new ArrayList<String>();
+        if (sponsorCategoryChecks != null) {
+            for (int i = 0; i < sponsorCategoryChecks.length && i < Config.SPONSOR_CATEGORIES.length; i++) {
+                if (sponsorCategoryChecks[i] != null && sponsorCategoryChecks[i].isChecked()) {
+                    selectedSponsorCategories.add(Config.SPONSOR_CATEGORIES[i]);
+                }
+            }
+        }
+        config.setSponsorBlockCategories(selectedSponsorCategories);
 
         config.setInvidiousInstances(invidiousSection.getInstances());
         config.setYt2009Instances(yt2009Section.getInstances());

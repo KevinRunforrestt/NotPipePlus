@@ -39,6 +39,7 @@ public class Manager {
     private List<Metadata> metadataInstances;
     private List<VideoStream> videoInstances; // 360p-capable
     private List<VideoStream> hqInstances; // 480p+ capable
+    private List<AudioStream> audioInstances; // audio-only capable
     private List<Conversion> conversionInstances;
     private List<ChannelApi> channelApiInstances;
 
@@ -65,12 +66,14 @@ public class Manager {
             metadataInstances = new ArrayList<Metadata>();
             videoInstances = new ArrayList<VideoStream>();
             hqInstances = new ArrayList<VideoStream>();
+            audioInstances = new ArrayList<AudioStream>();
             conversionInstances = new ArrayList<Conversion>();
             channelApiInstances = new ArrayList<ChannelApi>();
         } else {
             metadataInstances.clear();
             videoInstances.clear();
             hqInstances.clear();
+            audioInstances.clear();
             conversionInstances.clear();
             channelApiInstances.clear();
         }
@@ -86,6 +89,7 @@ public class Manager {
             Invidious inv = new Invidious(invInstances.get(i));
             metadataInstances.add(inv);
             videoInstances.add(inv);
+            audioInstances.add(inv);
         }
 
         List<String> yt2009List = config.getYt2009Instances();
@@ -105,6 +109,7 @@ public class Manager {
             Piped piped = new Piped(baseUrl, proxyUrl);
             metadataInstances.add(piped);
             videoInstances.add(piped);
+            audioInstances.add(piped);
         }
 
         List<String> typeTypeList = config.getTypeTypeInstances();
@@ -113,6 +118,7 @@ public class Manager {
             metadataInstances.add(typeType);
             videoInstances.add(typeType);
             hqInstances.add(typeType);
+            audioInstances.add(typeType);
             channelApiInstances.add(typeType);
         }
 
@@ -485,7 +491,8 @@ public class Manager {
         List<VideoStream> targetList = "360".equals(quality) ? new ArrayList<VideoStream>(videoInstances) : new ArrayList<VideoStream>(hqInstances);
         if (targetList.isEmpty()) {
             reloadInstances();
-            throw new IOException("No video instances left");
+            targetList = "360".equals(quality) ? new ArrayList<VideoStream>(videoInstances) : new ArrayList<VideoStream>(hqInstances);
+            if (targetList.isEmpty()) throw new IOException("No video instances left");
         }
 
         if (preferredInstance != null && targetList.contains(preferredInstance)) {
@@ -520,8 +527,8 @@ public class Manager {
                 throw e;
             } catch (FileNotFoundException e) {
                 InstanceHealth.recordSuccess(currentInstance.getHost(),
-                        System.currentTimeMillis() - startedAt); // route answered
-                throw e;
+                        System.currentTimeMillis() - startedAt); // route answered, but another backend may still serve it
+                lastError = e;
             } catch (Exception e) {
                 if (isDeadInstanceError(e)) {
                     InstanceHealth.recordFailure(currentInstance.getHost());
@@ -540,6 +547,58 @@ public class Manager {
             throw new IOException(lastError.getMessage());
         }
         throw new IOException("All instances failed");
+    }
+
+    /** Resolves an audio-only stream trying the preferred audio instance first and then the healthiest fallbacks. */
+    public AudioInfo getAudioInfo(String videoId, int timeout, AudioStream preferredInstance,
+            AudioStream[] successfulInstance, InstanceAttemptListener attemptListener) throws IOException {
+        List<AudioStream> targetList = new ArrayList<AudioStream>(audioInstances);
+        if (targetList.isEmpty()) {
+            reloadInstances();
+            targetList = new ArrayList<AudioStream>(audioInstances);
+            if (targetList.isEmpty()) throw new IOException("No audio-capable instances configured");
+        }
+        if (preferredInstance != null && targetList.contains(preferredInstance)) {
+            targetList.remove(preferredInstance);
+            targetList.add(0, preferredInstance);
+            if (targetList.size() > 1) {
+                List<AudioStream> rest = targetList.subList(1, targetList.size());
+                sortByHealthShuffled(rest);
+            }
+        } else {
+            sortByHealthShuffled(targetList);
+        }
+        Throwable lastError = null;
+        for (int i = 0; i < targetList.size(); i++) {
+            final AudioStream current = targetList.get(i);
+            if (attemptListener != null && current instanceof VideoStream) {
+                attemptListener.onInstanceAttempt((VideoStream) current);
+            }
+            long startedAt = System.currentTimeMillis();
+            try {
+                AudioInfo info = current.getAudioInfo(videoId, timeout);
+                if (info == null || info.url == null || info.url.length() == 0) {
+                    throw new IOException("Empty audio URL");
+                }
+                if (successfulInstance != null && successfulInstance.length > 0) {
+                    successfulInstance[0] = current;
+                }
+                InstanceHealth.recordSuccess(hostOf(current), System.currentTimeMillis() - startedAt);
+                return info;
+            } catch (ContentUnavailableException e) {
+                InstanceHealth.recordSuccess(hostOf(current), System.currentTimeMillis() - startedAt);
+                throw e;
+            } catch (Exception e) {
+                if (isDeadInstanceError(e)) {
+                    InstanceHealth.recordFailure(hostOf(current));
+                    removeDeadInstance(current);
+                }
+                lastError = e;
+            }
+        }
+        if (lastError instanceof IOException) throw (IOException) lastError;
+        throw new IOException(lastError != null && lastError.getMessage() != null
+                ? lastError.getMessage() : "All audio instances failed");
     }
 
     public String getConvUrl(String videoId, String quality, Codec codec) throws IOException {
@@ -757,6 +816,7 @@ public class Manager {
         removeByHost(metadataInstances, host);
         removeByHost(videoInstances, host);
         removeByHost(hqInstances, host);
+        removeByHost(audioInstances, host);
         removeByHost(conversionInstances, host);
         removeByHost(channelApiInstances, host);
     }
@@ -876,6 +936,7 @@ public class Manager {
 
     public static class InstanceInfo {
         public VideoStream instance;
+        public AudioStream audioInstance;
         public String host;
         public String name;
         public boolean supportsAllQualities;
@@ -905,6 +966,29 @@ public class Manager {
             }
         }
 
+        return result;
+    }
+
+    /** Snapshot of the audio-capable instances for the audio download picker. */
+    public List<InstanceInfo> audioInstancesInfo() {
+        if (audioInstances == null) {
+            initializeInstances();
+        }
+        List<InstanceInfo> result = new ArrayList<InstanceInfo>();
+        List<String> processed = new ArrayList<String>();
+        for (int i = 0; i < audioInstances.size(); i++) {
+            AudioStream audio = audioInstances.get(i);
+            String host = audio instanceof VideoStream ? ((VideoStream) audio).getHost() : hostOf(audio);
+            if (host == null || processed.contains(host)) continue;
+            processed.add(host);
+            InstanceInfo info = new InstanceInfo();
+            info.audioInstance = audio;
+            info.instance = audio instanceof VideoStream ? (VideoStream) audio : null;
+            info.host = host;
+            info.name = audio instanceof VideoStream ? ((VideoStream) audio).getName() : host;
+            info.supportsAllQualities = false;
+            result.add(info);
+        }
         return result;
     }
 }

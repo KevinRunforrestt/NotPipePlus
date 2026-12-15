@@ -8,8 +8,8 @@ android {
         minSdkVersion 3
         //noinspection OldTargetApi
         targetSdkVersion 25
-        versionCode 24
-        versionName "0.4.4"
+        versionCode 25
+        versionName "0.4.5"
         setProperty("archivesBaseName", "notPipePlus-$versionName") //e.g. notPipe-0.1.0-release.apk
     }
     buildTypes {

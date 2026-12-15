@@ -25,7 +25,7 @@ import io.github.gohoski.notpipe.Utils;
 
 /** Created by Gleb on 19.01.2026. */
 
-class Invidious implements Metadata, VideoStream {
+class Invidious implements Metadata, VideoStream, AudioStream {
     private String baseUrl;
     private static final int VIDEO_THUMB = 4;
     private static final int AUTHOR_THUMB = 2;
@@ -212,13 +212,20 @@ class Invidious implements Metadata, VideoStream {
                     j.getString("author"), null, j.getString("authorId"), Utils.formatDuration(j.getInt("lengthSeconds")),
                     Utils.parseTextCount(j.getString("viewCountText")), published));
         }
+        String firstVideoUrl = null;
+        try {
+            JSONArray formats = json.getArray("formatStreams");
+            if (formats != null && formats.size() > 0) {
+                firstVideoUrl = Utils.parseUrl(baseUrl, formats.getObject(0).getString("url"));
+            }
+        } catch (JSONException ignored) {}
         return new Video(id, json.getString("title"),
                 videoThumbUrl(json), json.getString("author"),
                 authorThumbUrl(json),
                 json.getString("authorId"), json.getInt("lengthSeconds"), json.getLong("viewCount"),
                 new Date(json.getLong("published") * 1000L), json.getString("description"), json.getInt("likeCount"),
                 (int)Utils.parseTextCount(json.getString("subCountText")),
-                Utils.parseUrl(baseUrl, json.getArray("formatStreams").getObject(0).getString("url")), related, null);
+                firstVideoUrl, related, null);
     }
 
     @Override public String getVideoUrl(String id, String ignored, int ignored2) throws IOException {
@@ -226,7 +233,46 @@ class Invidious implements Metadata, VideoStream {
         //Invidious will be disabled for non-360p via the Manager
         HttpRequest req = new HttpRequest(baseUrl, "/api/v1/videos/"+id+"?local=true");
         JSONObject json = JSON.getObject(HttpClient.executeToString(req));
-        return Utils.parseUrl(baseUrl, json.getArray("formatStreams").getObject(0).getString("url"));
+        JSONArray formats = json.getArray("formatStreams");
+        if (formats == null || formats.size() == 0) {
+            throw new IOException("No video streams returned by Invidious");
+        }
+        return Utils.parseUrl(baseUrl, formats.getObject(0).getString("url"));
+    }
+
+    /** Audio-only stream: adaptiveFormats audio/mp4 (M4A/AAC) is preferred for old devices. */
+    @Override public AudioInfo getAudioInfo(String id, int timeout) throws IOException {
+        HttpRequest req = new HttpRequest(baseUrl, "/api/v1/videos/" + id + "?local=true");
+        JSONObject json = JSON.getObject(HttpClient.executeToString(req, timeout));
+        JSONArray formats = json.getArray("adaptiveFormats");
+        String bestUrl = null;
+        String bestMime = null;
+        boolean bestMp4 = false;
+        double bestBitrate = -1;
+        if (formats != null) {
+            for (int i = 0; i < formats.size(); i++) {
+                try {
+                    JSONObject f = formats.getObject(i);
+                    String type = f.getString("type", "").toLowerCase();
+                    if (!type.startsWith("audio/")) continue;
+                    String url = f.getString("url", "");
+                    if (url == null || url.length() == 0) continue;
+                    boolean mp4 = type.startsWith("audio/mp4");
+                    double bitrate = f.getDouble("bitrate", 0);
+                    if (bestUrl == null || (mp4 && !bestMp4) || (mp4 == bestMp4 && bitrate > bestBitrate)) {
+                        bestUrl = url;
+                        bestMime = type;
+                        bestMp4 = mp4;
+                        bestBitrate = bitrate;
+                    }
+                } catch (JSONException ignored) {}
+            }
+        }
+        if (bestUrl == null) {
+            throw new IOException("No audio streams returned by Invidious");
+        }
+        String ext = AudioInfo.extensionFor(bestMp4, bestMime, null, "m4a");
+        return new AudioInfo(Utils.parseUrl(baseUrl, bestUrl), ext, bestMime);
     }
 
     @Override public List<Comment> getComments(String id) throws IOException {

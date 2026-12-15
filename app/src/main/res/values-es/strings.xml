@@ -107,7 +107,6 @@
     <string name="no_videos">No se encontraron vídeos</string>
     <string name="no_comments">No se encontraron comentarios</string>
     <string name="no_related">No se encontraron vídeos relacionados</string>
-    <string name="experimental_1080">1080p es experimental; usa 720p para mayor estabilidad</string>
     <string name="long_360">El vídeo dura más de una hora, cambiando a 360p</string>
     <string name="videos">Vídeos</string>
     <string name="hq_long">Procesar %sp puede tardar un momento. Espera, por favor.</string>
@@ -213,4 +212,23 @@
     <string name="fetch_video_url_failed">Fallo al obtener la URL del vídeo</string>
     <string name="download_failed_retries">La descarga falló tras varios intentos.</string>
     <string name="download">Descargar</string>
+
+    <string name="dislike">No me gusta</string>
+    <string name="download_audio">Descargar audio</string>
+    <string name="downloading_audio">Descargando audio…</string>
+    <string name="audio_best">Solo audio (mejor calidad disponible, M4A si es posible)</string>
+    <string name="no_audio_instances">No hay instancias con soporte de audio configuradas</string>
+    <string name="skipping_segment">Saltando segmento patrocinado</string>
+    <string name="sponsor_block">SponsorBlock</string>
+    <string name="sponsor_block_enable">Saltar segmentos patrocinados automáticamente</string>
+    <string name="sponsor_block_desc">Usa segmentos enviados por la comunidad de SponsorBlock. Puedes activar o desactivar cada categoría abajo.</string>
+    <string name="sponsor_block_categories">Saltar estas categorías</string>
+    <string name="sponsor_cat_sponsor">Patrocinio</string>
+    <string name="sponsor_cat_selfpromo">Autopromoción</string>
+    <string name="sponsor_cat_interaction">Recordatorio de interacción</string>
+    <string name="sponsor_cat_intro">Introducción</string>
+    <string name="sponsor_cat_outro">Despedida</string>
+    <string name="sponsor_cat_music_offtopic">Sección sin música</string>
+    <string name="sponsor_cat_preview">Avance</string>
+    <string name="sponsor_cat_filler">Relleno</string>
 </resources>

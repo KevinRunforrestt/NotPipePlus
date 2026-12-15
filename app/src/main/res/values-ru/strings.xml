@@ -117,7 +117,6 @@
     <string name="confirm_exit">Для выхода нажмите «Назад»</string>
     <string name="unsupported_format">Данный формат не поддерживается вашим устройством. Попробуйте сменить качество или плеер.</string>
     <string name="hq_long">Обработка %sp может занять некоторое время. Пожалуйста, подождите.</string>
-    <string name="experimental_1080">1080p является экспериментальным; пожалуйста, используйте 720p для стабильности</string>
     <string name="no_related">Похожих видео не найдено</string>
     <string name="no_comments">Комментариев не найдено</string>
     <string name="no_videos">Видео не найдено</string>
@@ -243,4 +242,23 @@
     <string name="fetch_video_url_failed">Не удалось получить ссылку на видео</string>
     <string name="download_failed_retries">Загрузка не удалась после нескольких попыток.</string>
     <string name="download">Скачать</string>
+
+    <string name="dislike">Не нравится</string>
+    <string name="download_audio">Скачать аудио</string>
+    <string name="downloading_audio">Загрузка аудио…</string>
+    <string name="audio_best">Только аудио (лучшее доступное качество, M4A по возможности)</string>
+    <string name="no_audio_instances">Нет настроенных инстансов с поддержкой аудио</string>
+    <string name="skipping_segment">Пропуск рекламного сегмента</string>
+    <string name="sponsor_block">SponsorBlock</string>
+    <string name="sponsor_block_enable">Автоматически пропускать спонсорские сегменты</string>
+    <string name="sponsor_block_desc">Используются сегменты, добавленные сообществом SponsorBlock. Категории можно включать и отключать ниже.</string>
+    <string name="sponsor_block_categories">Пропускать категории</string>
+    <string name="sponsor_cat_sponsor">Спонсор</string>
+    <string name="sponsor_cat_selfpromo">Самореклама</string>
+    <string name="sponsor_cat_interaction">Напоминание о действии</string>
+    <string name="sponsor_cat_intro">Интро</string>
+    <string name="sponsor_cat_outro">Аутро</string>
+    <string name="sponsor_cat_music_offtopic">Не-музыкальная часть</string>
+    <string name="sponsor_cat_preview">Превью</string>
+    <string name="sponsor_cat_filler">Заполнитель</string>
 </resources>

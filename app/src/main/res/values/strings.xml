@@ -106,7 +106,6 @@
     <string name="no_videos">No videos found</string>
     <string name="no_comments">No comments found</string>
     <string name="no_related">No related videos found</string>
-    <string name="experimental_1080">1080p is experimental; please use 720p for stability</string>
     <string name="long_360">Video is longer than an hour, switching to 360p</string>
     <string name="videos">Videos</string>
     <string name="hq_long">Processing %sp may take a moment. Please wait.</string>
@@ -230,4 +229,24 @@
     <string name="fetch_video_url_failed">Failed to fetch video URL</string>
     <string name="download_failed_retries">Download failed after multiple attempts.</string>
     <string name="download">Download</string>
+
+    <!-- Audio download, seek controls, dislikes and SponsorBlock -->
+    <string name="dislike">Dislike</string>
+    <string name="download_audio">Download audio</string>
+    <string name="downloading_audio">Downloading audio…</string>
+    <string name="audio_best">Audio only (best available quality, M4A when possible)</string>
+    <string name="no_audio_instances">No audio-capable instances configured</string>
+    <string name="skipping_segment">Skipping sponsored segment</string>
+    <string name="sponsor_block">SponsorBlock</string>
+    <string name="sponsor_block_enable">Skip sponsor segments automatically</string>
+    <string name="sponsor_block_desc">Uses community-submitted segments from SponsorBlock. Categories can be enabled or disabled individually below.</string>
+    <string name="sponsor_block_categories">Skip these categories</string>
+    <string name="sponsor_cat_sponsor">Sponsor</string>
+    <string name="sponsor_cat_selfpromo">Self-promotion</string>
+    <string name="sponsor_cat_interaction">Interaction reminder</string>
+    <string name="sponsor_cat_intro">Intro</string>
+    <string name="sponsor_cat_outro">Outro</string>
+    <string name="sponsor_cat_music_offtopic">Non-music section</string>
+    <string name="sponsor_cat_preview">Preview</string>
+    <string name="sponsor_cat_filler">Filler</string>
 </resources>
