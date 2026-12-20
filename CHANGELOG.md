@@ -1,3 +1,9 @@
+notPipe+ 0.4.6
+
+What's new:
+
+    App icon replaced with the new notPipe+ icon
+
 notPipe+ 0.4.5
 
 What's new:
