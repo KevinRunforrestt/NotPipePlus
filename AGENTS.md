@@ -2,11 +2,11 @@ Coding agent instructions for the **notPipe+** project — a YouTube client for 
 
 ## Project Overview
 
-notPipe+ (`io.github.gohoski.notpipeplus` applicationId, app label "notPipe+") is a fork of
+notPipe+ (`io.github.notpipeplus` applicationId, app label "notPipe+") is a fork of
 [notPipe](https://github.com/gohoski/notPipe) by gohoski, with extra features (universal
 subscriptions import, self-healing avatars, subscriptions feed, local playlists, WebVTT
 subtitles) added by Kevin_Runforrestt. The fork installs **alongside** the original app
-(different applicationId, same code package `io.github.gohoski.notpipe`).
+(package and applicationId `io.github.notpipeplus`).
 
 notPipe is a YouTube client targeting **Android 1.5 (API 3) and above**. It uses multiple
 APIs (Invidious, yt2009, Piped, YtAPILegacy) with random instance selection plus
@@ -88,7 +88,7 @@ minSdk 3 app — an old SDK is NOT required for development.
 ## Architecture map
 
 ```
-app/src/main/java/io/github/gohoski/notpipe/
+app/src/main/java/io/github/notpipeplus/
 ├── NotPipe.java          # Application: init order ConfigManager → Manager → SSLDisabler
 ├── MainActivity          # Popular tab + search + Subscriptions feed tab (FixedTabHost)
 ├── VideoActivity         # Video page: playback, fullscreen, tabs (related/comments),
@@ -174,7 +174,7 @@ app/src/main/java/io/github/gohoski/notpipe/
 ## Code Style Guidelines
 
 ### Naming and formatting
-- Packages `io.github.gohoski.notpipe.*` (lowercase), classes PascalCase, methods and
+- Packages `io.github.notpipeplus.*` (lowercase), classes PascalCase, methods and
   fields camelCase, constants UPPER_SNAKE_CASE. 4-space indent, ~120 col lines.
 - Keep comments short (1–3 lines): explain the WHY of a workaround, not the WHAT of the
   code. Every comment older than the fix it describes is a liability.

@@ -4,7 +4,7 @@ android {
     compileSdkVersion 25
     buildToolsVersion "25.0.0"
     defaultConfig {
-        applicationId "io.github.gohoski.notpipeplus"
+        applicationId "io.github.notpipeplus"
         minSdkVersion 3
         //noinspection OldTargetApi
         targetSdkVersion 25

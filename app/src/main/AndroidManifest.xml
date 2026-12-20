@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.github.gohoski.notpipe" android:installLocation="auto">
+    package="io.github.notpipeplus" android:installLocation="auto">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -14,12 +14,12 @@
         android:theme="@style/AppTheme">
         <provider
             android:name=".VideoContentProvider"
-            android:authorities="io.github.gohoski.notpipeplus.videos"
+            android:authorities="io.github.notpipeplus.videos"
             android:exported="false"
             android:grantUriPermissions="true" />
         <activity
             android:label="@string/app_name"
-            android:name="io.github.gohoski.notpipe.MainActivity"
+            android:name=".MainActivity"
             android:configChanges="keyboardHidden">
             <intent-filter >
                 <action android:name="android.intent.action.MAIN" />

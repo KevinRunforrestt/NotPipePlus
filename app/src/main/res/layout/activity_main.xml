@@ -14,7 +14,7 @@
         android:focusable="true"
         android:focusableInTouchMode="true"/>
 
-    <io.github.gohoski.notpipe.ui.FixedTabHost
+    <io.github.notpipeplus.ui.FixedTabHost
         android:id="@+id/main_tabhost"
         android:layout_width="fill_parent"
         android:layout_height="fill_parent">
@@ -160,7 +160,7 @@
                             android:visibility="gone" />
 
                         <!-- Pull down to refresh the feed (manual mode) -->
-                        <io.github.gohoski.notpipe.ui.PullToRefreshLayout
+                        <io.github.notpipeplus.ui.PullToRefreshLayout
                             android:id="@+id/subs_pull"
                             android:layout_width="fill_parent"
                             android:layout_height="fill_parent"
@@ -178,7 +178,7 @@
                                 android:scrollbarStyle="outsideOverlay"
                                 android:clickable="true"
                                 android:choiceMode="none"/>
-                        </io.github.gohoski.notpipe.ui.PullToRefreshLayout>
+                        </io.github.notpipeplus.ui.PullToRefreshLayout>
                     </LinearLayout>
 
                     <!-- NewPipe-style refresh progress, centered over the list -->
@@ -213,5 +213,5 @@
                 </FrameLayout>
             </FrameLayout>
         </LinearLayout>
-    </io.github.gohoski.notpipe.ui.FixedTabHost>
+    </io.github.notpipeplus.ui.FixedTabHost>
 </LinearLayout>
