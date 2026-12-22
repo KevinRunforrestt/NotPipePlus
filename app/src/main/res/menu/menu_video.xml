@@ -12,4 +12,7 @@
         android:id="@+id/action_full_screen"
         android:title="@string/full_screen"
         android:icon="@drawable/ic_full_screen" />
+    <item android:id="@+id/action_speed"
+        android:title="@string/playback_speed"
+        android:showAsAction="never" />
 </menu>

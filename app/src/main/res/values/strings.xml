@@ -46,6 +46,9 @@
     <string name="instances">Instances</string>
     <string name="show_instance_list">Show instance list</string>
     <string name="playback">Playback</string>
+	<string name="playback_speed">Playback speed</string>
+	<string name="speed_normal">Normal</string>
+	<string name="speed_unsupported">This device can\'t change the playback speed</string>
     <string name="video_quality">Video quality</string>
     <string name="update_instances_url">Update instances from URL</string>
     <string name="update_freq">Update frequency</string>

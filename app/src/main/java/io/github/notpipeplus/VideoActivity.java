@@ -146,9 +146,9 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         public void run() {
             if (destroyed) return;
             try {
-                if (videoPrepared && videoView != null && videoView.isPlaying()
+                if (videoPrepared && videoView != null && playerIsPlaying()
                         && sponsorSegments != null && !sponsorSegments.isEmpty()) {
-                    checkSponsorSkip(videoView.getCurrentPosition());
+                    checkSponsorSkip(playerPosition());
                 }
             } catch (Exception ignored) {
             }
@@ -236,7 +236,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
             if (subtitles == null || isActivityStopped) return;
             try {
                 if (videoView != null && videoView.getVisibility() == View.VISIBLE && videoPlaying) {
-                    String text = subtitles.getTextAt(videoView.getCurrentPosition());
+                    String text = subtitles.getTextAt(playerPosition());
                     if (text == null && lastSubtitleText == null) {
                         // Nothing showing and nothing to hide: cheapest path.
                     } else if (text == null) {
@@ -467,7 +467,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         public void run() {
             if (videoView != null && videoPrepared) {
                 try {
-                    int pos = videoView.getCurrentPosition();
+                    int pos = playerPosition();
                     if (pos > 0) {
                         videoPosition = pos;
                     }
@@ -540,6 +540,8 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         cancelVideoTimeout();
         stopPositionTracking();
         stopSponsorTicker();
+        releaseSpeedPlayer();
+        currentPlayer = null;
         if (videoView != null) {
             videoView.stopPlayback();
             videoView.setVideoURI(null);
@@ -557,7 +559,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         if (videoView == null) return;
         try {
             if (videoPrepared) {
-                int pos = videoView.getCurrentPosition();
+                int pos = playerPosition();
                 if (pos > 0) videoPosition = pos;
             }
         } catch (Exception ignored) {}
@@ -775,6 +777,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                         play.setVisibility(View.GONE);
 
                         videoPrepared = true;
+                        currentPlayer = mp; // handled by MediaPlayer.setPlaybackParams (API 23+)
                         if (sponsorSegments != null && !sponsorSegments.isEmpty()) {
                             startSponsorTicker();
                         }
@@ -784,6 +787,19 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
 
                         AspectRatioVideoView arvv = (AspectRatioVideoView) videoView;
                         arvv.setVideoDimensions(mp.getVideoWidth(), mp.getVideoHeight());
+
+                        // Switch to SpeedPlayer since MediaPlayer cant handle speed
+                        if (playbackSpeed != 1.0f && needsSpeedEngine()) {
+                            final boolean startPlaying = videoPlaying;
+                            final int startAt = videoPosition;
+                            videoView.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    enterSpeedEngine(startAt, startPlaying);
+                                }
+                            });
+                            return;
+                        }
 
                         mediaController = new PlayerMediaController(context);
                         videoView.setMediaController(mediaController);
@@ -809,6 +825,10 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                             if (videoPlaying) {
                                 mp.start(); startPositionTracking();
                             }
+                        }
+                        // Android 6.0+: native pitch-corrected speed
+                        if (playbackSpeed != 1.0f && hasNativeSpeed()) {
+                            applyPlaybackSpeed();
                         }
                     }
                 });
@@ -877,7 +897,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                             final String savedUrl = videoUrl;
                             if (videoView != null) {
                                 try {
-                                    int pos = videoView.getCurrentPosition();
+                                    int pos = playerPosition();
                                     if (pos > 0) {
                                         videoPosition = pos;
                                     }
@@ -932,7 +952,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         if (videoView != null && videoPrepared) {
             try {
                 rememberPosition();
-                if (videoView.isPlaying()) {
+                if (playerIsPlaying()) {
                     videoPlaying = true;
                 }
             } catch (Exception ignored) {}
@@ -998,7 +1018,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                 startSponsorTicker();
                 try {
                     if (videoView != null) {
-                        checkSponsorSkip(videoView.getCurrentPosition());
+                        checkSponsorSkip(playerPosition());
                     }
                 } catch (Exception ignored) {
                 }
@@ -1062,6 +1082,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         cancelVideoTimeout();
         stopPositionTracking();
         externalPlayerHandler.removeCallbacks(externalPlayerRestoreRunnable);
+        releaseSpeedPlayer();
         releaseImageViews();
 
         // Cancel in-flight tasks
@@ -1153,9 +1174,9 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         try {
             if (videoView != null && videoPrepared) {
                 rememberPosition();
-                if (videoView.isPlaying()) {
+                if (playerIsPlaying()) {
                     videoPlaying = true;
-                    videoView.pause();
+                    playerPause();
                 }
             }
         } catch (Exception ignored) {}
@@ -1173,6 +1194,9 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         isActivityStopped = true;
         cancelVideoTimeout(); // no timeouts in the background
         stopSponsorTicker();
+        // SpeedPlayer is rebuilt on resume
+        releaseSpeedPlayer();
+        currentPlayer = null;
 
         if (videoView != null && videoUrl != null) {
             videoView.stopPlayback();
@@ -1516,17 +1540,17 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
     private void seekRelative(int deltaMs) {
         if (videoView == null || !videoPrepared) return;
         try {
-            int pos = videoView.getCurrentPosition() + deltaMs;
+            int pos = playerPosition() + deltaMs;
             if (pos < 0) pos = 0;
             int duration = 0;
             try {
-                duration = videoView.getDuration();
+                duration = playerDuration();
             } catch (Exception ignored) {
             }
             if (duration > 0 && pos > duration) pos = duration;
             // A manual seek invalidates the last skipped range so rewinding into it skips again.
             clearSponsorSuppression();
-            videoView.seekTo(pos);
+            playerSeek(pos);
             videoPosition = pos;
             if (mediaController != null && mediaController.isShowing()) {
                 mediaController.show(3000);
@@ -1578,7 +1602,7 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                 long targetLong = skipEnd + SPONSOR_SEEK_OFFSET_MS;
                 int duration = 0;
                 try {
-                    duration = videoView.getDuration();
+                    duration = playerDuration();
                 } catch (Exception ignored) {
                 }
                 if (duration > 0 && targetLong > duration) targetLong = duration;
@@ -1586,12 +1610,334 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
                 sponsorSuppressStart = seg.startMs;
                 sponsorSuppressEnd = skipEnd;
                 try {
-                    videoView.seekTo(target);
+                    playerSeek(target);
                     videoPosition = target;
                     Toast.makeText(context, R.string.skipping_segment, Toast.LENGTH_SHORT).show();
                 } catch (Exception ignored) {
                 }
                 return;
+            }
+        }
+    }
+
+    /*
+        Playback speed
+            API 23+ : MediaPlayer.setPlaybackParams (platform supports it)
+            API 16-22 : SpeedPlayer fallback (MediaCodec + AudioTrack + WSOLA)
+            API < 16 : not available (no MediaCodec)(
+    */
+
+    private static final float[] SPEEDS = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
+    private float playbackSpeed = 1.0f;
+    /** MediaPlayer inside the VideoView */
+    private MediaPlayer currentPlayer;
+    private SpeedPlayer speedPlayer;
+    /** True while SpeedPlayer, not the VideoView's MediaPlayer, is playing. */
+    private boolean speedEngineActive = false;
+
+    private boolean hasNativeSpeed() {
+        return NotPipe.SDK >= 23;
+    }
+
+    private boolean needsSpeedEngine() {
+        return NotPipe.SDK >= 16 && NotPipe.SDK < 23 && !config.isUseExternalPlayer();
+    }
+
+    // Position of whichever engine is playing.
+    private int playerPosition() {
+        SpeedPlayer sp = speedPlayer;
+        if (speedEngineActive && sp != null) return sp.getCurrentPosition();
+        return videoView.getCurrentPosition();
+    }
+
+    private int playerDuration() {
+        SpeedPlayer sp = speedPlayer;
+        if (speedEngineActive && sp != null) return sp.getDuration();
+        return videoView.getDuration();
+    }
+
+    private boolean playerIsPlaying() {
+        SpeedPlayer sp = speedPlayer;
+        if (speedEngineActive && sp != null) return sp.isPlaying();
+        return videoView.isPlaying();
+    }
+
+    private void playerSeek(int ms) {
+        SpeedPlayer sp = speedPlayer;
+        if (speedEngineActive && sp != null) sp.seekTo(ms);
+        else videoView.seekTo(ms);
+    }
+
+    private void playerPause() {
+        SpeedPlayer sp = speedPlayer;
+        if (speedEngineActive && sp != null) sp.pause();
+        else videoView.pause();
+    }
+
+    /** Android 6.0+: pitch corrected speed through reflection. */
+    private void applyPlaybackSpeed() {
+        if (!hasNativeSpeed() || currentPlayer == null || !videoPrepared) return;
+        boolean wasPlaying = false;
+        try {
+            wasPlaying = currentPlayer.isPlaying();
+        } catch (Exception ignored) {
+        }
+        try {
+            Class<?> c = Class.forName("android.media.PlaybackParams");
+            Object params = c.newInstance();
+            c.getMethod("allowDefaults").invoke(params);
+            c.getMethod("setSpeed", float.class).invoke(params, playbackSpeed);
+            c.getMethod("setPitch", float.class).invoke(params, 1.0f); // 1.0 = pitch preserved
+            MediaPlayer.class.getMethod("setPlaybackParams", c).invoke(currentPlayer, params);
+        } catch (Exception e) {
+            // The device/codec rejects this speed
+            playbackSpeed = 1.0f;
+            Toast.makeText(context, R.string.speed_unsupported, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (!wasPlaying) {
+            try {
+                currentPlayer.pause();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void showSpeedDialog() {
+        final String[] labels = new String[SPEEDS.length];
+        int checked = 2;
+        for (int i = 0; i < SPEEDS.length; i++) {
+            labels[i] = SPEEDS[i] == 1.0f ? getString(R.string.speed_normal) : SPEEDS[i] + "x";
+            if (SPEEDS[i] == playbackSpeed) checked = i;
+        }
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.playback_speed)
+                .setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        dialog.dismiss();
+                        playbackSpeed = SPEEDS[which];
+                        applySpeedChange();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Applies playbackSpeed to the running playback */
+    private void applySpeedChange() {
+        if (hasNativeSpeed()) {
+            applyPlaybackSpeed();
+            return;
+        }
+        if (!needsSpeedEngine()) return;
+        if (speedEngineActive) {
+            if (playbackSpeed == 1.0f) {
+                leaveSpeedEngine();
+            } else if (speedPlayer != null) {
+                speedPlayer.setSpeed(playbackSpeed);
+            }
+        } else if (playbackSpeed != 1.0f && videoPrepared && videoUrl != null) {
+            enterSpeedEngine(playerPosition(), playerIsPlaying());
+        }
+    }
+
+    private final View.OnTouchListener speedTouchListener = new View.OnTouchListener() {
+        @Override
+        public boolean onTouch(View v, MotionEvent ev) {
+            // VideoView only toggles its own controller
+            if (ev.getAction() == MotionEvent.ACTION_DOWN && mediaController != null) {
+                if (mediaController.isShowing()) mediaController.hide();
+                else mediaController.show(3000);
+            }
+            return false;
+        }
+    };
+
+    /** The platform MediaController drives SpeedPlayer through this. */
+    private final MediaController.MediaPlayerControl speedControl = new MediaController.MediaPlayerControl() {
+        public void start() {
+            SpeedPlayer sp = speedPlayer;
+            if (sp == null) return;
+            sp.resume();
+            videoPlaying = true;
+            startPositionTracking();
+            if (sponsorSegments != null && !sponsorSegments.isEmpty()) startSponsorTicker();
+        }
+
+        public void pause() {
+            SpeedPlayer sp = speedPlayer;
+            if (sp != null) sp.pause();
+        }
+
+        public int getDuration() {
+            SpeedPlayer sp = speedPlayer;
+            return sp != null ? sp.getDuration() : 0;
+        }
+
+        public int getCurrentPosition() {
+            SpeedPlayer sp = speedPlayer;
+            return sp != null ? sp.getCurrentPosition() : 0;
+        }
+
+        public void seekTo(int pos) {
+            SpeedPlayer sp = speedPlayer;
+            if (sp != null) {
+                clearSponsorSuppression();
+                sp.seekTo(pos);
+            }
+        }
+
+        public boolean isPlaying() {
+            SpeedPlayer sp = speedPlayer;
+            return sp != null && sp.isPlaying();
+        }
+
+        public int getBufferPercentage() {
+            return 0;
+        }
+
+        public boolean canPause() {
+            return true;
+        }
+
+        public boolean canSeekBackward() {
+            return true;
+        }
+
+        public boolean canSeekForward() {
+            return true;
+        }
+
+        // Part of the interface on newer API levels (no @Override so it compiles on every level)
+        public int getAudioSessionId() {
+            return 0;
+        }
+    };
+
+    private final SpeedPlayer.Listener speedListener = new SpeedPlayer.Listener() {
+        @Override
+        public void onPrepared(final int w, final int h) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (destroyed || !speedEngineActive) return;
+                    try {
+                        if (w > 0 && h > 0) ((AspectRatioVideoView) videoView).setVideoDimensions(w, h);
+                        videoView.requestLayout();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        }
+
+        @Override
+        public void onCompleted() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (destroyed || !speedEngineActive) return;
+                    cancelVideoTimeout();
+                    videoPlaying = false;
+                    videoPosition = 0;
+                    stopSponsorTicker();
+                    stopPositionTracking();
+                    if (mediaController != null && mediaController.isShowing()) {
+                        mediaController.hide();
+                    }
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            });
+        }
+
+        @Override
+        public void onError(final String message) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (destroyed || !speedEngineActive) return;
+                    // Device cannot do it: drop back to normal playback at 1x from the same position.
+                    Toast.makeText(context, R.string.speed_unsupported, Toast.LENGTH_LONG).show();
+                    playbackSpeed = 1.0f;
+                    leaveSpeedEngine();
+                }
+            });
+        }
+    };
+
+    /*
+        - Stops the VideoView's MediaPlayer and lets SpeedPlayer render into the VideoView's surface.
+        - The platform MediaController is rebuilt on top of SpeedPlayer.
+    */
+    private void enterSpeedEngine(int startMs, boolean startPlaying) {
+        if (destroyed || isFinishing() || isActivityStopped || speedEngineActive) return;
+        if (videoUrl == null || videoView == null) return;
+        android.view.Surface surface = videoView.getHolder().getSurface();
+        if (surface == null) return;
+
+        videoPosition = startMs;
+        videoPlaying = startPlaying;
+        try {
+            videoView.stopPlayback(); // frees the MediaPlayer so MediaCodec can use the surface
+        } catch (Throwable ignored) {
+        }
+        currentPlayer = null;
+        videoView.setMediaController(null);
+        if (mediaController != null && mediaController.isShowing()) mediaController.hide();
+
+        videoPrepared = true;
+        speedEngineActive = true;
+        speedPlayer = new SpeedPlayer(context, surface, speedListener);
+        speedPlayer.setSpeed(playbackSpeed);
+
+        mediaController = new PlayerMediaController(context);
+        mediaController.setMediaPlayer(speedControl);
+        mediaController.setAnchorView(videoFrame);
+        bindMediaControllerButtons(mediaController);
+        videoView.setOnTouchListener(speedTouchListener);
+
+        speedPlayer.start(videoUrl, startMs, startPlaying);
+        if (startPlaying) {
+            startPositionTracking();
+            if (sponsorSegments != null && !sponsorSegments.isEmpty()) startSponsorTicker();
+        }
+    }
+
+    /** Back to regular player if device fails */
+    private void leaveSpeedEngine() {
+        SpeedPlayer sp = speedPlayer;
+        boolean wasPlaying = sp != null && sp.isPlaying();
+        int pos = sp != null ? sp.getCurrentPosition() : videoPosition;
+        releaseSpeedPlayer();
+        videoPrepared = false;
+        if (pos > 0) videoPosition = pos;
+        videoPlaying = wasPlaying;
+        if (videoUrl == null || isActivityStopped || destroyed) {
+            isVideoViewNeedsReload = true;
+            return;
+        }
+        showVideoLoadingUI();
+        applyOpenCoreLayoutFix();
+        videoView.setVisibility(View.VISIBLE);
+        attachVideoListeners();
+        loadVideoUri(videoUrl); // onPrepared restores the position and the normal controller
+    }
+
+    private void releaseSpeedPlayer() {
+        SpeedPlayer sp = speedPlayer;
+        boolean wasActive = speedEngineActive;
+        speedPlayer = null;
+        speedEngineActive = false;
+        if (sp != null) sp.release();
+        if (wasActive) {
+            if (videoView != null) videoView.setOnTouchListener(null);
+            if (mediaController != null) {
+                try {
+                    if (mediaController.isShowing()) mediaController.hide();
+                } catch (Exception ignored) {
+                }
+                mediaController = null;
             }
         }
     }
@@ -2228,6 +2574,11 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
         if (subtitlesItem != null) {
             subtitlesItem.setVisible(!config.isUseExternalPlayer());
         }
+        // Speed needs MediaPlayer.setPlaybackParams (API 23+) or SpeedPlayer (API 16+)
+        MenuItem speedItem = menu.findItem(R.id.action_speed);
+        if (speedItem != null) {
+            speedItem.setVisible(NotPipe.SDK >= 16 && !config.isUseExternalPlayer());
+        }
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -2240,6 +2591,9 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
             return true;
         } else if (itemId == R.id.action_subtitles) {
             showSubtitlesDialog();
+            return true;
+        } else if (itemId == R.id.action_speed) {
+            showSpeedDialog();
             return true;
         } else if (itemId == R.id.action_full_screen) {
             enterFullscreenByConfig();
@@ -3872,7 +4226,9 @@ public class VideoActivity extends Activity implements ConnectivityMonitor.Liste
             return;
         }
         int idx = comments.indexOf(parent);
-        if (idx < 0) return; // if (idx < 0) return; // parent no longer displayed Replace any previously inserted replies of this parent.
+        if (idx < 0) return; // parent no longer displayed
+
+        // Replace any previously inserted replies of this parent.
         int i = idx + 1;
         while (i < comments.size() && comments.get(i).isReply) {
             comments.remove(i);
