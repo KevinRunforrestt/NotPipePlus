@@ -1,7 +1,7 @@
 # notPipe+
 
 **notPipe+** is a fork of [notPipe](https://github.com/gohoski/notPipe) with extra features.
-It is a working YouTube client for **Android 1.5 and above** (minSdk 3 — the same original device range as notPipe itself) utilizing multiple backend APIs. Made with ❤ and longevity in mind. Instead of depending on a single instance that might suddenly fail, the app leverages multiple instances concurrently for maximum reliability.
+It is a working YouTube client for **Android 2.1 and above** (minSdk 7; legacy Android support) utilizing multiple backend APIs. Made with ❤ and longevity in mind. Instead of depending on a single instance that might suddenly fail, the app leverages multiple instances concurrently for maximum reliability.
 
 * Original project: **notPipe** by [gohoski](https://github.com/gohoski) — all credit for the original client, the multi-instance architecture and the bundled NNJSON library goes to him.
 * Fork additions: universal subscriptions import/export, self-healing channel avatars, NewPipe-style subscriptions feed, local playlists, WebVTT subtitles, Return YouTube Dislike counts, SponsorBlock auto-skip, audio-only downloads, ±10 s player controls, quality selection fixes, comment replies and more (see [Features](#features)).
@@ -98,7 +98,7 @@ The project is developed under the following build environment.
   * Latest AS versions still support Android 2.2 and later (though they are made with 4.1+ in mind)—you can use them if you don't prioritize old Android versions.
 * Android SDK of any version *(25 recommended)*
   * It is not required to use an old SDK for developing legacy apps.
-* Android 1.5/1.6 emulator from the SDK [`Download`](https://developer.android.com/sdk/older_releases#release-1.6-r1)
+* Android 2.1+ emulator/image for testing legacy devices (API 7+)
 
 It is recommended to use AS while contributing; however, you may use another IDE as long as you make the project still usable in AS.
 

@@ -42,6 +42,9 @@
     <string name="share">Compartir</string>
     <string name="views">%s reproducciones</string>
     <string name="playback_via">Reproducción mediante %s &gt;</string>
+	<string name="playback_speed">Velocidad de reproducción</string>
+	<string name="speed_normal">Normal</string>
+	<string name="speed_unsupported">Este dispositivo no puede cambiar la velocidad de reproducción</string>
     <string name="settings">Ajustes</string>
     <string name="about">Acerca de</string>
     <string name="instances">Instancias</string>

@@ -5,11 +5,11 @@ android {
     buildToolsVersion "25.0.0"
     defaultConfig {
         applicationId "io.github.notpipeplus"
-        minSdkVersion 3
+        minSdkVersion 7
         //noinspection OldTargetApi
         targetSdkVersion 25
-        versionCode 26
-        versionName "0.4.6"
+        versionCode 27
+        versionName "0.4.7"
         setProperty("archivesBaseName", "notPipePlus-$versionName") //e.g. notPipe-0.1.0-release.apk
     }
     buildTypes {

@@ -8,7 +8,7 @@ subscriptions import, self-healing avatars, subscriptions feed, local playlists,
 subtitles) added by Kevin_Runforrestt. The fork installs **alongside** the original app
 (package and applicationId `io.github.notpipeplus`).
 
-notPipe is a YouTube client targeting **Android 1.5 (API 3) and above**. It uses multiple
+notPipe is a YouTube client targeting **Android 2.1 (API 7) and above**. It uses multiple
 APIs (Invidious, yt2009, Piped, YtAPILegacy) with random instance selection plus
 fallback chains to combat YouTube blocks. The code is written against old Dalvik
 runtimes — respect the constraints below or the app will crash on real devices.
@@ -59,13 +59,13 @@ workspace loss — builds signed with the older lost key need an uninstall first
 ### Android Studio (humans)
 Android Studio 2.3.2 is the historical recommendation (simultaneously old and supported);
 newer versions still build this project. compileSdk 25 / buildTools 25.0.0 work fine for a
-minSdk 3 app — an old SDK is NOT required for development.
+minSdk 7 app — an old SDK is NOT required for development.
 
-## Hard platform constraints (Android 1.5–2.3 target)
+## Hard platform constraints (Android 2.1–2.3 target)
 
 - **No modern Java APIs at runtime**: `String.isEmpty()` is API 9+, `getExternalFilesDir`
   is API 8+, `ActionBar`/`Fragment` are API 11+, `Surface.isValid` API 9+. Anything newer
-  than API 3 must be reached through reflection guarded by `NotPipe.SDK` (see
+  than API 7 must be reached through reflection guarded by `NotPipe.SDK` (see
   `hideSystemUI()`, `hasSoftwareKeys()` for the pattern) or simply avoided.
 - **`NotPipe.SDK`** is the API level (`Build.VERSION.SDK`, parsed as int, because
   `Build.VERSION.SDK_INT` does not exist on 1.5). Use it, never `SDK_INT`.
@@ -196,4 +196,4 @@ app/src/main/java/io/github/notpipeplus/
    the ones that cannot (the Manager proxy falls through automatically).
 3. UI in the matching Activity + strings in BOTH `values/strings.xml` and
    `values-ru/strings.xml` (`MissingTranslation` is disabled, but keep parity).
-4. Reflection-guard anything above API 3 and test on the target device.
+4. Reflection-guard anything above API 7 and test on the target device.

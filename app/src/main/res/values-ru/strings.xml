@@ -60,6 +60,9 @@
     <string name="like">Нравится</string>
     <string name="about">О приложении</string>
     <string name="playback">Воспроизведение</string>
+	<string name="playback_speed">Скорость воспроизведения</string>
+	<string name="speed_normal">Обычная</string>
+	<string name="speed_unsupported">Это устройство не поддерживает изменение скорости воспроизведения</string>
     <string name="quality_recommend">Для быстрой работы рекомендуется 360p.</string>
     <string name="settings">Настройки</string>
     <string name="stream_playback">Потоковое воспроизведение</string>

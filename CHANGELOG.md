@@ -1,3 +1,10 @@
+notPipe+ 0.4.7
+
+What's new:
+
+    Added Spanish and Russian translations for playback speed
+    Raised minimum supported Android version to 2.1 (API 7)
+
 notPipe+ 0.4.6
 
 What's new:
